@@ -21,6 +21,8 @@ final class Updater: ObservableObject {
     @Published private(set) var status: String?
     @Published private(set) var busy = false
     @Published private(set) var failed = false
+    /// After a Homebrew copy's Update fails: the same steps to run in Terminal (Copy command).
+    @Published private(set) var fallbackCommand: String?
 
     let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     /// Only a released version (plain "0.1.11") installs updates; a dev build just hears about them.
@@ -33,6 +35,12 @@ final class Updater: ObservableObject {
     /// For previews: pretend this version is out.
     func preview(available version: String) {
         available = UpdateCheck.Release(version: version); checkResult = "\(version) is out"
+    }
+
+    /// For previews: pretend a Homebrew Update just failed.
+    func previewFailure() {
+        status = "Homebrew couldn't upgrade (exit 1). Try brew upgrade claude-usage-meter in Terminal."
+        failed = true; fallbackCommand = UpdateCheck.brewCommand(services: true)
     }
 
     func start() {
@@ -109,13 +117,14 @@ final class Updater: ObservableObject {
 
     func install() {
         guard let release = available, canInstall, !busy else { return }
-        busy = true; failed = false
+        busy = true; failed = false; fallbackCommand = nil
         Task {
             do {
                 if Install.byHomebrew { try await brewUpgrade(to: release) } else { try await replaceApp(with: release) }
             } catch {
                 AppLog.write("update to \(release.version) failed: \(error.localizedDescription)")
                 status = error.localizedDescription; failed = true; busy = false
+                if Install.byHomebrew { fallbackCommand = UpdateCheck.brewCommand(services: Install.byBrewServices) }
             }
         }
     }

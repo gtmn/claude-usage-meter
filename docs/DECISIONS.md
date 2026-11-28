@@ -179,6 +179,11 @@ options that were ruled out, so they aren't tried again.
   with a throwaway launch agent). A download is checked against the release's `SHA256SUMS.txt` (catches a
   broken download, not a compromised GitHub account: the same trust as downloading by hand). Not
   Sparkle: it needs signing keys, a feed and an embedded framework, and fits badly with ad-hoc signing
-  and a `swiftc`-only build. Worth revisiting with a Developer ID.
+  and a `swiftc`-only build. Worth revisiting with a Developer ID. When a Homebrew update fails, **Copy
+  command** offers the same steps for Terminal (`UpdateCheck.brewCommand`), so nobody has to retype them
+  from the error message.
+- **Uninstalling is documented, not automated** (GUIDE, Uninstall): a Homebrew formula has no `zap` or
+  uninstall hook (only casks do), so `brew uninstall` can't remove the history, log and settings. The
+  guide lists every file the app writes instead.
 - **Two taps:** the public `gtmn/tap` (repo `gtmn/homebrew-tap`, fresh history, only this app) and a private
   one. Each has its own weekly livecheck workflow (GitHub Actions, Linux).

@@ -47,6 +47,13 @@ public enum UpdateCheck {
         return since < 0 || !(since < interval)
     }
 
+    /// What a Homebrew copy's Copy command button puts on the clipboard when Update fails: the same
+    /// steps, to paste into Terminal. Under `brew services` the restart is part of it; a copy opened
+    /// by hand is quit and opened again by the user.
+    public static func brewCommand(services: Bool) -> String {
+        "brew update && brew upgrade claude-usage-meter" + (services ? " && brew services restart claude-usage-meter" : "")
+    }
+
     /// True when `latest` is a higher plain version than `current` ("0.1.10" after "0.1.9").
     public static func isNewer(_ latest: String, than current: String) -> Bool {
         guard let l = numbers(latest), let c = numbers(current) else { return false }

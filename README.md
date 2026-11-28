@@ -50,7 +50,7 @@ brew services start claude-usage-meter    # opens it now and at every login
 
 Or download the app from the [releases](https://github.com/gtmn/claude-usage-meter/releases). It isn't
 notarized, so macOS asks once ([details](docs/GUIDE.md#download)). Needs macOS 14 or later and
-Claude Code signed in.
+Claude Code signed in. To remove it and everything it stored: [Uninstall](docs/GUIDE.md#uninstall).
 
 ## How it works
 

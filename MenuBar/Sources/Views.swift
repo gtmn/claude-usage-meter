@@ -457,8 +457,18 @@ struct UpdateRow: View {
                 }
             }
             if let status = updater.status {
-                Text(status).foregroundStyle(updater.failed ? Color.orange : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(status).foregroundStyle(updater.failed ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let command = updater.fallbackCommand {
+                        Spacer(minLength: 0)
+                        Button("Copy command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(command, forType: .string)
+                        }
+                        .help("Copy “\(command)” to run in Terminal")
+                    }
+                }
             } else if !updater.canInstall {
                 Text("A dev build (\(updater.current)) doesn't update itself.").foregroundStyle(.secondary)
             }

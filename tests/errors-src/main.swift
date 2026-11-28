@@ -115,6 +115,11 @@ expect("never checked: due", UpdateCheck.isDue(last: nil, now: now))
 expect("checked 23 h ago: not due", !UpdateCheck.isDue(last: now.addingTimeInterval(-23 * 3600), now: now))
 expect("checked 24 h ago: due", UpdateCheck.isDue(last: now.addingTimeInterval(-24 * 3600), now: now))
 expect("last check in the future (clock moved back): due", UpdateCheck.isDue(last: now.addingTimeInterval(3600), now: now))
+expect("update by hand under brew services: update, upgrade, restart the service",
+       UpdateCheck.brewCommand(services: true)
+           == "brew update && brew upgrade claude-usage-meter && brew services restart claude-usage-meter")
+expect("update by hand without brew services: update and upgrade, then open it again",
+       UpdateCheck.brewCommand(services: false) == "brew update && brew upgrade claude-usage-meter")
 // The notification when the login is gone: once per sign-out, only with the setting on.
 expect("signed out: notify once", LoginNudge.noticeStep(signedOut: true, notified: false, enabled: true) == (true, true))
 expect("still signed out: not again", LoginNudge.noticeStep(signedOut: true, notified: true, enabled: true) == (false, true))

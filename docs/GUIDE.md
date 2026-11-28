@@ -151,7 +151,10 @@ downloaded copy asks for the latest GitHub release.
 - Homebrew: `brew update` and `brew upgrade claude-usage-meter` (it builds from source, about a
   minute), then restarts through `brew services`, or opens the new copy. Updating from 0.1.13
   needs one manual step: that version's restart doesn't work, so run
-  `brew services restart claude-usage-meter` after it says it's restarting.
+  `brew services restart claude-usage-meter` after it says it's restarting. If Update fails, the
+  row says why, and **Copy command** puts the same steps on the clipboard to run in Terminal
+  (`brew update && brew upgrade claude-usage-meter`, plus `&& brew services restart
+  claude-usage-meter` under `brew services`).
 - Download: fetches the release zip, checks it against the release's `SHA256SUMS.txt`, replaces the
   app and reopens it. A file the app downloads itself isn't quarantined, so there's no warning.
 
@@ -258,6 +261,33 @@ cp statusline-snapshot.sh ~/.claude/   # from a checkout; Homebrew puts it in $(
 
 Already using a status line? Keep it by setting `NEXT_STATUSLINE` to its command;
 the script passes the same input on to it.
+
+## Uninstall
+
+Homebrew:
+
+```bash
+brew services stop claude-usage-meter
+brew uninstall claude-usage-meter
+```
+
+That removes the app, `claude-usage` and the status-line script in Homebrew's folder. A downloaded
+copy: turn off **Open at login** in its settings, quit it and move `UsageMeter.app` to the Trash.
+
+Either way, what the app wrote stays behind until you remove it:
+
+```bash
+rm -r ~/Library/Application\ Support/UsageMeter   # history.json, last-usage.json, sign-in.command
+rm ~/Library/Logs/UsageMeter.log
+defaults delete local.usagemeter.UsageMeter      # its settings
+```
+
+If you set up the [status-line snapshot](#optional-status-line-snapshot), also remove
+`~/.claude/statusline-snapshot.sh`, `~/.claude/usage-snapshot.json` and the `statusLine` entry in
+`~/.claude/settings.json` (or set it back to your earlier command, if you used `NEXT_STATUSLINE`).
+The `UsageMeter-login-check` folder it runs `claude mcp list` in is in the temporary folder, which
+macOS clears by itself. The app never changes Claude Code's own files or its Keychain item, so
+there's nothing to undo there.
 
 ## Command-line reader
 
