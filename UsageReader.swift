@@ -191,18 +191,39 @@ public struct UsageWindow: Equatable {
     /// at the limit, too early, or nothing used and no earlier pace.
     /// `asOf`: when saved numbers were fetched; like the outlook, it projects at the pace up to then.
     public func menuBarProjection(now: Date = Date(), asOf: Date? = nil, amount: Bool = false) -> String? {
-        let at = min(asOf ?? now, now)
-        guard resetsAt != nil, percent < 99.5, !(spend?.limitReached ?? false), !isTooEarlyToProject(now: at),
-              percent > 0 || projectsFromPriorPace(now: at),
-              let end = projectedPercentAtReset(now: at) else { return nil }
+        guard let end = projectionEnd(now: now, asOf: asOf) else { return nil }
         // Rounding never shows less than is already used ("41% →40%" late in a window).
         if amount, let spend {
             let units = spend.limit.amount * end / 100
             let rounded = units >= 100 ? (units / 10).rounded() * 10 : units.rounded()
             return "→" + (rounded < spend.used.amount.rounded(.down) ? spend.used.wholeUnits : spend.approx(percent: end, grouping: false))
         }
-        return String(format: "→%.0f%%", max((end / 5).rounded() * 5, percent.rounded()))
+        return String(format: "→%.0f%%", projectedShownPercent(end))
     }
+
+    /// The colour of this limit in the menu bar and the popup's bars: red once it's reached, and
+    /// otherwise from where it lands at the reset, as the Projection setting shows it (rounded to 5%):
+    /// orange from 90% (running out before the reset included), yellow from 80%, green below. Plain
+    /// without a projection (too early, no reset time). Claude's own warning (`severity`) isn't
+    /// used: it comes at a fixed share of the limit, also with the period nearly over.
+    public func colour(now: Date = Date(), asOf: Date? = nil) -> LimitColour {
+        if !(percent < 99.5) || (spend?.limitReached ?? false) { return .red }
+        guard let end = projectionEnd(now: now, asOf: asOf) else { return .plain }
+        let shown = projectedShownPercent(end)
+        return shown >= 90 ? .orange : shown >= 80 ? .yellow : .green
+    }
+
+    /// Where usage lands at the reset, for the menu bar (its projection and colour); nil where the
+    /// outlook gives no figure either. Saved numbers project at the pace up to `asOf`.
+    private func projectionEnd(now: Date, asOf: Date?) -> Double? {
+        let at = min(asOf ?? now, now)
+        guard resetsAt != nil, percent < 99.5, !(spend?.limitReached ?? false), !isTooEarlyToProject(now: at),
+              percent > 0 || projectsFromPriorPace(now: at) else { return nil }
+        return projectedPercentAtReset(now: at)
+    }
+
+    /// Rounded to 5%, never below the % used.
+    private func projectedShownPercent(_ end: Double) -> Double { max((end / 5).rounded() * 5, percent.rounded()) }
 
     /// "last month's", "last week's", "yesterday's" (or "an earlier week's", …): the period the
     /// prior pace comes from.
@@ -726,6 +747,12 @@ public enum LastUsage {
                              serverPace: snap.serverPace, serverIndicator: snap.serverIndicator,
                              severity: snap.severity)
     }
+}
+
+/// A limit's colour, from least to most urgent (see `UsageWindow.colour`).
+public enum LimitColour: Int, Comparable, Sendable {
+    case plain, green, yellow, orange, red
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
 /// How far usage is ahead of the pace marker, in whole percentage points, as ClaudeUsageBar's

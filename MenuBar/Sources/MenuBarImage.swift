@@ -3,15 +3,15 @@ import AppKit
 /// Draws the menu bar item with one of these indicators, with the same colour coding (none with Off):
 /// - Bars: stacked "5h ▬▬ 8%" / "7d ▬▬ 60%" rows (one "$" row on an Enterprise/Team seat).
 /// - Circle (saved as "compact"): rings with their numbers beside them. Pro/Max: the week outside (the weekly limit
-///   furthest ahead of pace, see UsageModel.compactRings) and the session inside;
+///   with the most urgent colour, see UsageModel.compactRings) and the session inside;
 ///   Enterprise/Team: one ring for the budget.
-/// - Dots: the text alone, with a small pace-coloured dot before each row.
-/// - Gauge (saved as "icon"): a gauge in the worst pace colour, its needle at the highest use, then the text.
+/// - Dots: the text alone, with a small coloured dot before each row.
+/// - Gauge (saved as "icon"): a gauge in the most urgent colour, its needle at the highest use, then the text.
 /// - Off (saved as "text"): the text alone.
 ///
-/// Colour coding, as ClaudeUsageBar's pace icon (see PaceLead): green on or under pace, yellow
-/// ahead of it, orange well ahead (15+ points) or nearly full, and plain (text colour) early in a
-/// window, where a few percent would look far ahead. Text always stays in the text colour:
+/// Colour coding (`UsageWindow.colour`), from where each limit lands at the reset: green below 80%,
+/// yellow from 80%, orange from 90% (running out before the reset included), red once reached, and
+/// plain (text colour) while it's too early to project. Text always stays in the text colour:
 /// coloured 9 pt text is hard to read in the menu bar.
 ///
 /// Options (checkboxes in the popup): the "5h"/"7d" labels, the % (or, for a budget, the amount
@@ -30,8 +30,8 @@ enum MenuBarImage {
         let percent: Double
         /// Where usage would be by now if spread evenly (the pace marker), when known.
         var expected: Double? = nil
-        /// Nearly full, the limit reached, or Claude's own warning.
-        var critical = false
+        /// Its colour: from where it lands at the reset, red once reached (`UsageWindow.colour`).
+        var colour: LimitColour = .plain
         /// Too early in the window to judge the pace (as the outlook says "Too early to project").
         var tooEarly = false
         /// The window's length, to allow minutes only for the 5 h session.
@@ -49,14 +49,14 @@ enum MenuBarImage {
         var projectedPercent: String? = nil
         var projectedAmount: String? = nil
 
-        /// One limit's row: everything the pace colouring needs. Shared by the menu bar and the
+        /// One limit's row: everything its colour and text need. Shared by the menu bar and the
         /// popup's bars, so both always show the same colour. `asOf`: when saved numbers were
         /// fetched, so the projection runs at the pace up to then, as the popup's outlook does.
-        init(_ w: UsageWindow, label: String, severity: String?, now: Date, asOf: Date? = nil) {
+        init(_ w: UsageWindow, label: String, now: Date, asOf: Date? = nil) {
             self.label = label
             percent = w.percent
             expected = w.expectedPercent(now: now)
-            critical = w.percent >= 90 || (w.spend?.limitReached ?? false) || (severity.map { $0 != "normal" } ?? false)
+            colour = w.colour(now: now, asOf: asOf)
             tooEarly = w.isTooEarlyToProject(now: now)
             duration = w.duration
             amount = w.spend?.used.wholeUnits
@@ -68,11 +68,6 @@ enum MenuBarImage {
                 runsOutIn = max(hit.timeIntervalSince(now), 0)
                 runsOutEarly = w.resetsAt.map { max($0.timeIntervalSince(hit), 0) }
             }
-        }
-
-        init(label: String, percent: Double, expected: Double? = nil, critical: Bool = false, tooEarly: Bool = false) {
-            self.label = label; self.percent = percent; self.expected = expected
-            self.critical = critical; self.tooEarly = tooEarly
         }
 
         /// Points ahead of the pace marker, when the pace can be judged.
@@ -106,9 +101,9 @@ enum MenuBarImage {
         init(saved: String) { self = saved == "splash" ? .icon : Style(rawValue: saved) ?? .bars }
     }
 
-    /// Colour: the bars and rings show the pace (green, yellow, orange). Mono: they're drawn in
-    /// the menu bar's text colour, like the numbers, so the item looks like the system's own.
-    /// Alerts: Mono while on or under pace, the pace colour once ahead of it or nearly full.
+    /// Colour: the bars and rings show each limit's colour (green, yellow, orange, red). Mono: they're
+    /// drawn in the menu bar's text colour, like the numbers, so the item looks like the system's own.
+    /// Alerts: Mono while green, the colour from yellow up.
     enum Palette: String, CaseIterable {
         case colour, alerts, mono
         var name: String {
@@ -194,47 +189,43 @@ enum MenuBarImage {
         init(saved: String) { self = AheadAs(rawValue: saved) ?? .points }
     }
 
-    enum PaceState: Int, Comparable {
-        case unknown, under, ahead, far
-        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
-    }
-
-    static func paceState(_ row: Row) -> PaceState {
-        if row.critical { return .far }
-        guard let lead = row.lead else { return .unknown }
-        return PaceLead.wellAhead <= lead ? .far : 0 < lead ? .ahead : .under
-    }
-
-    /// The bar's or ring's fill: its pace colour, the text colour in Mono, and in Alerts the pace
-    /// colour only once it's ahead of pace or nearly full (yellow or orange).
+    /// The bar's or ring's fill: its colour, the text colour in Mono, and in Alerts its colour only
+    /// from yellow up (heading for 80% or more, or reached).
     static func fillColor(_ row: Row, _ o: Options) -> NSColor {
         if o.stale { return .secondaryLabelColor }   // old numbers have no pace worth colouring
         switch o.palette {
-        case .colour: return color(paceState(row))
+        case .colour: return color(row.colour)
         case .mono: return .labelColor
-        case .alerts: return paceState(row) >= .ahead ? color(paceState(row)) : .labelColor
+        case .alerts: return alerts(row) ? color(row.colour) : .labelColor
         }
     }
 
-    static func color(_ state: PaceState) -> NSColor {
-        switch state {
-        case .unknown: return .labelColor
-        case .under: return .systemGreen
-        case .ahead: return .systemYellow
-        // Orange, not red: red on a thin bar or ring is harsh on the eye in the menu bar.
-        case .far: return lightOrange
+    /// Alerts colours a limit only from yellow up.
+    static func alerts(_ row: Row) -> Bool { row.colour >= .yellow }
+
+    static func color(_ colour: LimitColour) -> NSColor {
+        switch colour {
+        case .plain: return .labelColor
+        case .green: return .systemGreen
+        case .yellow: return .systemYellow
+        case .orange: return brightOrange
+        // Red only once a limit is reached; the bar is full and the number says 100% too.
+        case .red: return brightRed
         }
     }
 
-    /// The popup's orange (system orange as dark mode draws it, the one "Runs out …" uses), on any
-    /// menu bar: the menu bar may draw the icon with the light variant, a deeper orange.
-    private static let lightOrange: NSColor = {
-        var c = NSColor.systemOrange
+    /// Orange and red as dark mode draws them (the orange "Runs out …" uses in the popup), on any menu
+    /// bar: the menu bar may draw the icon with the light variants, which are deeper and get lost on
+    /// a dark or tinted menu bar. The bright ones stay at 3:1 or more on white and on black.
+    private static let brightOrange = darkVariant(.systemOrange)
+    private static let brightRed = darkVariant(.systemRed)
+    private static func darkVariant(_ color: NSColor) -> NSColor {
+        var c = color
         NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
-            c = NSColor.systemOrange.usingColorSpace(.sRGB) ?? c
+            c = color.usingColorSpace(.sRGB) ?? c
         }
         return c
-    }()
+    }
 
     /// Clears what's under `draw` (the bar or ring and its fill), so the pace tick drawn after
     /// it has a transparent gap on each side and shows on any fill, even one in the tick's colour.
@@ -527,8 +518,8 @@ enum MenuBarImage {
     }
 
     /// The Gauge indicator (saved as "icon"): Apple's gauge symbol, its needle at the highest use
-    /// shown, in the colour of the limit furthest ahead of pace (the text colour in Mono, and in
-    /// Alerts until one is ahead). Tinted at draw time, so the text colour follows the menu bar's
+    /// shown, in the most urgent limit's colour (the text colour in Mono, and in Alerts until one is
+    /// yellow or more). Tinted at draw time, so the text colour follows the menu bar's
     /// appearance.
     private static func gaugeImage(_ rows: [Row], _ o: Options, pointSize: CGFloat) -> NSImage? {
         let top = rows.map(\.percent).max() ?? 0
@@ -537,12 +528,12 @@ enum MenuBarImage {
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
         else { return nil }
-        let worst = rows.max { paceState($0) < paceState($1) }
+        let worst = rows.max { $0.colour < $1.colour }
         let tint: NSColor = o.stale ? .secondaryLabelColor : worst.map { row in
             switch o.palette {
-            case .colour: return color(paceState(row))
+            case .colour: return color(row.colour)
             case .mono: return .labelColor
-            case .alerts: return paceState(row) >= .ahead ? color(paceState(row)) : .labelColor
+            case .alerts: return alerts(row) ? color(row.colour) : .labelColor
             }
         } ?? .labelColor
         return NSImage(size: symbol.size, flipped: false) { rect in
@@ -553,13 +544,12 @@ enum MenuBarImage {
         }
     }
 
-    /// The Dots style's dot: the pace colour, none in Mono, and in Alerts only once it's ahead of
-    /// pace or nearly full.
+    /// The Dots style's dot: the limit's colour, none in Mono, and in Alerts only from yellow up.
     private static func dotColor(_ row: Row, _ o: Options) -> NSColor? {
         switch o.palette {
         case .mono: return nil
-        case .alerts: return paceState(row) >= .ahead ? color(paceState(row)) : nil
-        case .colour: return color(paceState(row))
+        case .alerts: return alerts(row) ? color(row.colour) : nil
+        case .colour: return color(row.colour)
         }
     }
 

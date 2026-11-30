@@ -15,7 +15,8 @@ on Enterprise/Team seats. No browser cookie to paste: it reuses the login that
 ## What it does
 
 - **Menu bar item** with your limits at a glance: bars, rings, dots, a gauge or just the
-  numbers, coloured by pace (green on track, yellow ahead, orange well ahead).
+  numbers, coloured by where each limit is heading at its reset (yellow from 80%, orange from 90%,
+  red once reached).
 - **Plain-language outlook** for each limit: *Lasts until the reset — on track for about 35%*, or
   *Runs out Friday morning, 8 h before Friday's reset*.
 - **Projection** in the menu bar if you like: `60% →105%` says the week runs out first.
@@ -36,9 +37,9 @@ Everything in detail, including all settings: the [guide](docs/GUIDE.md).
 
 Each row is a setting in the popup, shown at real size from sample numbers.
 
-<img src="docs/screenshots/menubar-pro-max.png" width="476" alt="Menu bar item settings on Pro/Max: Indicator Bar, Circle, Dot, Gauge or Off; Labels off, with Bar and with Dot; Colours Alerts (colour only for the 7d limit, which is projected to run out) and Mono; Projection on (20% →35%, 60% →105%), also with Number off; Limits 5h only; Extra usage as an amount ($12); Dot with Alerts and Projection on, where only 7d gets a dot, and again with the session projected to run out and the week on track, where only 5h gets one; and old numbers (offline, rate-limited or signed out): faded and grey, or in Dot one red dot">
+<img src="docs/screenshots/menubar-pro-max.png" width="476" alt="Menu bar item settings on Pro/Max: Indicator Bar, Circle, Dot, Gauge or Off; Labels off, with Bar and with Dot; Colours Alerts (colour only for the 7d limit, heading for 80% or more) and Mono; Projection on (20% →35%, 60% →105%), also with Number off; Limits 5h only; Extra usage as an amount ($12); Dot with Alerts and Projection on, where only 7d gets a dot, and again with the session projected to run out and the week on track, where only 5h gets one; a reached limit (the session at 100%, a red bar); and old numbers (offline, rate-limited or signed out): faded and grey, or in Dot one red dot">
 
-<img src="docs/screenshots/menubar-enterprise.png" width="446" alt="Menu bar item settings on an Enterprise/Team budget: Bar with 21%, with the amount $412, and with the projection $412 →$480; Dot with Colour (a green dot); Dot with Alerts (no dot, since the budget is on track); the same while spending faster than the budget lasts ($1900 →$2220, an orange dot); and old numbers: faded and grey, or in Dot a red dot">
+<img src="docs/screenshots/menubar-enterprise.png" width="446" alt="Menu bar item settings on an Enterprise/Team budget: Bar with 21%, with the amount $412, and with its projection; Dot with Colour (a green dot); Dot with Alerts (no dot, since the budget heads for less than 80%); the same while spending faster ($1900, heading for 90% or more: an orange dot); and old numbers: faded and grey, or in Dot a red dot">
 
 ## Install
 

@@ -356,7 +356,7 @@ private struct PeriodLine: View {
 
     var body: some View {
         let tint = ChartInk.series1(scheme)
-        let full = Color(nsColor: MenuBarImage.color(.far))
+        let full = Color(nsColor: MenuBarImage.color(.orange))
         let hourly = Self.hourly(points)
         let line = ChartPoint.runs(hourly)
         let domainStart = periods.first?.start ?? Date(), domainEnd = periods.last?.end ?? Date()
@@ -1194,7 +1194,7 @@ struct LimitsHistoryChart: View {
                     }
                     ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
                         PointMark(x: .value("Time", h.at), y: .value("Used", 100))
-                            .foregroundStyle(Color(nsColor: MenuBarImage.color(.far))).symbolSize(30)
+                            .foregroundStyle(Color(nsColor: MenuBarImage.color(.orange))).symbolSize(30)
                     }
                     if let projection {
                         projection.marks(color: day ? sessionColor : weekColor, domain: (start, end))

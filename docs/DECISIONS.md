@@ -71,16 +71,27 @@ options that were ruled out, so they aren't tried again.
   real-size strip with a clock (`.bar.png`) went with them.
 - **No Labels setting and no `$` label on a $ budget.** There's only one bar, so a label tells nothing apart,
   and the amount (`$306`) carries its own `$`.
-- **The Projection setting is text only, rounded to 5% and not capped** (2026-11-24): the bars and colours
-  stay on current usage. `→140%` says it runs out, as When ahead says in time. Just Off and On: On puts it
+- **The Projection setting is text only, rounded to 5% and not capped** (2026-11-24): the bars
+  stay on current usage (the colours follow the projection, below). `→140%` says it runs out, as When ahead says in time. Just Off and On: On puts it
   after the number, and on a second line beside a single bar or ring (one row has no room for two numbers).
   With Number off it takes the number's column, and the plain number shows until there's a projection: a
   bar with no text early in every window would look broken. (0.1.14 had Instead and Beside; both load as On.) The menu bar's amounts have no thousands separator
   (`$1990`): it only takes room, and a budget stays in four digits; the popup keeps it (`$1,990`).
+- **Colours follow the projection, red once reached** (2026-11-30): green below 80% at the reset, yellow
+  from 80%, orange from 90% (running out included), red at 100%, on the Projection setting's rounded figure,
+  so a `→80%` is never green. Was ClaudeUsageBar's pace rule (yellow ahead of pace, orange 15+ points ahead
+  or 90% used) plus Claude's own `severity`: a budget at 76% with a day left showed orange, because Claude
+  sends "warning" at a fixed share whatever the date. Claude's warning is left out now: under this rule it
+  would only matter once the limit is projected to be reached, which is orange already. Ahead of pace means
+  heading past 100%, so that's orange now, not yellow. Red was left out before as harsh on a thin bar; it
+  only marks a reached limit, where the bar is full and the number says 100%. Orange and red use their
+  dark-mode variants on every menu bar (red #FF4245: 3.4:1 on white, 6.1:1 on black, 1.5:1 on a mid-blue
+  tinted bar, where its hue still stands out; green, yellow and orange are lower on light bars). The history
+  graph's points where a limit ran out stay orange.
 - **Indicator: Bars, Circle, Dots, Gauge or Off** (2026-11-24). Was "Style"; Off is the numbers alone (saved as
   `text`, its first name), Circle the earlier Compact (still saved as `compact`). On a $ budget the names are
-  singular (Bar, Dot). Dots puts a dot before each row for the pace colour, since the text stays in the text
-  colour; Mono has no dots, Alerts shows one only once ahead. Without a dot the text starts at the edge: kept
+  singular (Bar, Dot). Dots puts a dot before each row for its colour, since the text stays in the text
+  colour; Mono has no dots, Alerts shows one only from yellow up. Without a dot the text starts at the edge: kept
   room read as a gap, and the width changes with the numbers anyway. The dot is small (4 pt stacked, 5 pt on
   one line, 2 pt gap). Gauge (saved as `icon`) is Apple's gauge symbol (also shown when there's no data),
   tinted like the worst limit, its needle at the highest use. Without numbers beside it, the gauge

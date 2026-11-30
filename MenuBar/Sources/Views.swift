@@ -277,7 +277,7 @@ struct UsageRows: View {
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(model.orderedWindows) { w in
-                            WindowRow(window: w, severity: model.snapshot?.severity[w.key],
+                            WindowRow(window: w,
                                       budgetOnly: model.snapshot?.isBudgetOnly ?? false, now: ctx.date,
                                       asOf: model.showingSaved ? model.snapshot?.capturedAt : nil)
                         }
@@ -327,7 +327,6 @@ struct UsageRows: View {
 
 struct WindowRow: View {
     let window: UsageWindow
-    let severity: String?
     var budgetOnly = false
     let now: Date
     /// When saved numbers were fetched: the outlook projects from then (see `UsageWindow.outlook`).
@@ -335,11 +334,11 @@ struct WindowRow: View {
 
     private var runsOut: Bool { window.projectedLimitAt(now: min(asOf ?? now, now)) != nil }
 
-    /// The same pace colour as the menu bar: green on or under pace, yellow ahead, orange well
-    /// ahead or nearly full, grey early in the window.
+    /// The same colour as the menu bar (`UsageWindow.colour`): green, yellow from a projection of
+    /// 80%, orange from 90%, red once reached, grey while it's too early to project.
     private var tint: Color {
-        let state = MenuBarImage.paceState(MenuBarImage.Row(window, label: "", severity: severity, now: now))
-        return state == .unknown ? Color.secondary : Color(nsColor: MenuBarImage.color(state))
+        let colour = window.colour(now: now, asOf: asOf)
+        return colour == .plain ? Color.secondary : Color(nsColor: MenuBarImage.color(colour))
     }
 
     var body: some View {

@@ -120,4 +120,24 @@ let bigSpend = Spend(used: Money(minor: 123400, exponent: 2, currency: "USD"), l
 let bigWin = UsageWindow(key: "extra_usage", percent: bigSpend.percent, resetsAt: at("2026-12-01 00:00"), spend: bigSpend)
 check("no thousands separator in the menu bar", bigWin.menuBarProjection(now: at("2026-11-24 09:51"), amount: true), "→$1580")
 check("…but the outlook keeps it", bigWin.outlook(now: at("2026-11-24 09:51"), calendar: cal), "Lasts until the reset — on track for about $1,580")
+print("--- colour: where a limit lands at the reset (red once it's reached)")
+func colour(_ w: UsageWindow, _ n: Date, asOf: Date? = nil) -> String { "\(w.colour(now: n, asOf: asOf))" }
+let half = at("2026-11-08 17:00")   // halfway through the week that resets on 12 Nov, 05:00
+check("budget at 76% with a day left, heading for about 76%: green", colour(UsageWindow(key: "extra_usage",
+    percent: 75.54, resetsAt: at("2026-12-01 00:00"), spend: Spend(used: Money(minor: 151083, exponent: 2, currency: "USD"),
+    limit: Money(minor: 200000, exponent: 2, currency: "USD"))), at("2026-11-30 22:00")), "green")
+check("heading for 75%: green", colour(UsageWindow(key: "seven_day", percent: 38, resetsAt: wk), half), "green")
+check("heading for 80%: yellow", colour(UsageWindow(key: "seven_day", percent: 40, resetsAt: wk), half), "yellow")
+check("heading for 90%: orange", colour(UsageWindow(key: "seven_day", percent: 45, resetsAt: wk), half), "orange")
+check("running out before the reset: orange", colour(UsageWindow(key: "seven_day", percent: 48, resetsAt: wk), now), "orange")
+check("92% late in the week, heading for 95%: orange", colour(UsageWindow(key: "seven_day", percent: 92, resetsAt: wk),
+    at("2026-11-11 20:36")), "orange")
+check("limit reached: red", colour(UsageWindow(key: "seven_day", percent: 100, resetsAt: wk), now), "red")
+check("budget's spend limit reached: red", colour(UsageWindow(key: "extra_usage", percent: 99.9, resetsAt: at("2026-12-01 00:00"),
+    spend: Spend(used: Money(minor: 199800, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"),
+    limitReached: true)), at("2026-11-20 09:00")), "red")
+check("too early to project: plain", colour(UsageWindow(key: "five_hour", percent: 5, resetsAt: r5h), at("2026-11-08 10:10")), "plain")
+check("no reset time: plain", colour(UsageWindow(key: "seven_day", percent: 48, resetsAt: nil), now), "plain")
+check("saved numbers: coloured at the pace up to their fetch time", colour(UsageWindow(key: "seven_day", percent: 40, resetsAt: wk),
+    at("2026-11-09 05:00"), asOf: at("2026-11-07 05:00")), "orange")
 if failures > 0 { exit(1) }

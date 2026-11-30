@@ -9,18 +9,20 @@ the settings, how the app gets its data, installing, and the command-line reader
   - **Bars** (default): two mini bars, `5h` and `7d`, with percentages (or just one of them,
     see [Settings](#settings)), or a single `$` bar on an Enterprise/Team seat.
   - **Circle**: rings with their percentages beside them: the week outside and the 5h
-    session inside (the week follows the weekly limit furthest ahead of pace), or one budget
+    session inside (the week follows the weekly limit with the most urgent colour), or one budget
     ring on an Enterprise/Team seat.
-  - **Dots**: no bars, just the numbers, each after a small dot in its pace colour.
-  - **Gauge**: a gauge before the numbers, in the colour of the limit furthest ahead of pace, its
+  - **Dots**: no bars, just the numbers, each after a small dot in its colour.
+  - **Gauge**: a gauge before the numbers, in the most urgent limit's colour, its
     needle at the highest use.
   - **Off**: just the numbers, no graphic and no colour.
 
-  All but Off use the same colours, as ClaudeUsageBar's pace icon: green on or under pace, yellow
-  ahead of it, orange 15+ points ahead (about a day early in a week) or nearly full (90%+). Early
-  in a window, where a few percent would look far ahead, it stays plain. Switch **Colour** to
+  All but Off use the same colours, from where each limit lands at its reset (the
+  **Projection** figure, rounded to 5%): green below 80%, yellow from 80%, orange from 90%
+  (running out before the reset included), and red once a limit is reached. Early in a window,
+  before there's a projection, it stays plain. Claude's own warning doesn't change the colour: it
+  comes at a fixed share of the limit, also with the period nearly over. Switch **Colour** to
   **Mono** for bars or rings in the menu bar's text colour, like the numbers, or to **Alerts** for
-  the text colour while on or under pace and yellow or orange only once a limit is ahead or nearly full. On a $ budget,
+  the text colour while green and the colour from yellow up. On a $ budget,
   the number can be the share used (`21%`) or the money spent so far (`$306`). The popup's settings
   turn on or off the `5h`/`7d` **labels**, the **number**, a **pace tick** where usage
   would be if spread evenly over the window, and, once a limit is 15+ points ahead, the points
@@ -186,8 +188,8 @@ asks once from the command line.
      **Sign in…** button that does the same. macOS asks whether the app may send notifications the
      first time one is due; signing in again takes it out of Notification Centre.
    - **Old numbers in the menu bar**: while signed out, or once no fetch has worked for over 15 minutes
-     (offline, rate-limited, …), the item fades and drops its pace colours: bars, rings and the gauge
-     turn grey, Dots gets a small red dot in place of its pace dots, and Off is just greyed out. Right after the Mac wakes it
+     (offline, rate-limited, …), the item fades and drops its colours: bars, rings and the gauge
+     turn grey, Dots gets a small red dot in place of its coloured dots, and Off is just greyed out. Right after the Mac wakes it
      fetches first, so the warning doesn't flash.
    - It reads the item the same way Claude Code does, through Apple's `security` tool, which the
      item already trusts. So there's no Keychain password dialog, not after a rebuild and not after
