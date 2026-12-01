@@ -21,6 +21,14 @@
   per window per 10 minutes, as now). Only worth it once the curve is watched on more than one Mac.
 - From ClaudeUsageBar, another menu bar app: notifications, reset countdowns, service status, a global
   shortcut, and hiding the numbers while on pace (its PR #124).
+- **When ahead from the projection, not 15 points ahead of pace.** Since 0.1.19 the colours follow the
+  projection, but When ahead (`+14`, `2.5d left`, `2d early`) still waits until a limit is 15+ points ahead of
+  pace (`PaceLead.wellAhead`, MenuBarImage.swift). A week heading to run out 2 days early gains about 5.7
+  points a day, so the bar turns orange right away while the text appears only after about 2.6 days. The idea:
+  show it as soon as a limit is projected to run out before the reset, with a minimum so it doesn't say "0.5h
+  early" (about an hour on the week, 10 minutes on the session). Not sure it's better: early in a window the
+  projection still jumps around, so the text would come and go more often, and Projection On (`→140%`)
+  already says how far over it heads. Try it on a real week before deciding.
 - Developer ID signing and notarization for the download (needs a paid Apple developer account).
 - Bump the tap formula from the release workflow (needs a token with write access to the tap as a secret).
   It would also close the gap between a release going out and Homebrew copies hearing about it.
