@@ -67,6 +67,7 @@ Besides `api.anthropic.com` it talks only to GitHub, and only when you turn on u
 |---|---|
 | `UsageReader.swift` | Reads both sources, projections, plain-language wording |
 | `History.swift` | Records and stores usage over time for the graph; fills gaps, daily totals |
+| `Accounts.swift` | Which Claude account was signed in when, so each account's history stays its own |
 | `ClaudeCodeLogs.swift` | Reads request times and token counts from Claude Code's logs, for the estimates |
 | `LoginNudge.swift` | Runs `claude mcp list` when Claude Code's login has expired, so Claude Code renews it |
 | `UpdateCheck.swift` | The opt-in update check's plain parts: versions, release files, checksums |

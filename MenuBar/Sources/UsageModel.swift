@@ -243,6 +243,8 @@ final class UsageModel: ObservableObject {
     /// Usage over time, recorded from each fetch (the endpoint has no history of its own).
     @Published private(set) var history = UsageHistory()
     private var persistsHistory = false
+    /// Which account was signed in when (from `~/.claude.json`), so each account's history stays its own.
+    @Published private(set) var accountLog = AccountLog()
     /// Claude Code activity on this Mac, for estimating stretches of the budget with no recorded history.
     @Published private(set) var logWeights: [UsageWeight] = []
     private var logsCovered: [ClosedRange<Date>] = []
@@ -272,6 +274,7 @@ final class UsageModel: ObservableObject {
             return
         }
         history = UsageHistory.load()
+        accountLog = AccountLog.load() ?? AccountLog()
         persistsHistory = true
         SignInNotifier.shared.start(model: self)
         seenReset = UserDefaults.standard.object(forKey: Self.seenResetKey) as? Date
@@ -454,6 +457,7 @@ final class UsageModel: ObservableObject {
     }
 
     private func recordHistory(_ snap: UsageSnapshot) {
+        noteAccount(snap)
         let before = history.points.count
         history.record(snap)
         readLogsForGaps(snap)
@@ -462,6 +466,22 @@ final class UsageModel: ObservableObject {
         // One serial queue, so saves land in order and a newer history is never overwritten by an older one.
         Self.saveQueue.async {
             do { try copy.save() } catch { NSLog("UsageMeter: history save failed: \(error.localizedDescription)") }
+        }
+    }
+
+    /// Notes which account the fetch was for. The first time, it works out whose the history so far is.
+    private func noteAccount(_ snap: UsageSnapshot) {
+        guard persistsHistory, let me = AccountIdentity.current() else { return }
+        let before = accountLog
+        if accountLog.periods.isEmpty {
+            accountLog = .starting(history: history, account: me, kind: snap.planKind, now: snap.capturedAt)
+        } else if let previous = accountLog.observe(me, kind: snap.planKind, at: snap.capturedAt) {
+            AppLog.write("account: signed in to another account (was \(previous.account == AccountLog.earlier ? "earlier history" : "another"))")
+        }
+        guard accountLog != before else { return }
+        let copy = accountLog
+        Self.saveQueue.async {
+            do { try copy.save() } catch { NSLog("UsageMeter: account log save failed: \(error.localizedDescription)") }
         }
     }
 

@@ -79,7 +79,8 @@ the settings, how the app gets its data, installing, and the command-line reader
   Claude's usage data only says "now", so the app records its own history from the first
   time it runs: one point per limit about every 10 minutes (and at every reset), in
   `~/Library/Application Support/UsageMeter/history.json`. Usage numbers only, never
-  credentials. It's kept without a time limit; after 60 days it's thinned to one point per
+  credentials. Which account was signed in when goes in `accounts.json` next to it: a hash of
+  the organisation and account IDs from `~/.claude.json` and the organisation's name. It's kept without a time limit; after 60 days it's thinned to one point per
   limit per hour (the highest, so each period's peak before its reset stays), about 2 MB a year.
 - **Before the app ran, or while the Mac was off,** the budget curve is estimated from Claude
   Code's session logs on this Mac (`~/.claude/projects`), drawn in grey:
@@ -279,7 +280,7 @@ copy: turn off **Open at login** in its settings, quit it and move `UsageMeter.a
 Either way, what the app wrote stays behind until you remove it:
 
 ```bash
-rm -r ~/Library/Application\ Support/UsageMeter   # history.json, last-usage.json, sign-in.command
+rm -r ~/Library/Application\ Support/UsageMeter   # history.json, accounts.json, last-usage.json, sign-in.command
 rm ~/Library/Logs/UsageMeter.log
 defaults delete local.usagemeter.UsageMeter      # its settings
 ```

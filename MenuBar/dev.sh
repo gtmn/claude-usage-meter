@@ -30,7 +30,7 @@ restore() {
 VERSION="$(git describe --tags --dirty 2>/dev/null | sed 's/^v//')"
 # Everything that goes into the build: the sources, the build script, Info.plist and the version.
 STAMP_FILE=build/.dev-stamp
-stamp="$( { echo "$VERSION"; cat build.sh Info.plist Sources/*.swift ../UsageReader.swift ../History.swift \
+stamp="$( { echo "$VERSION"; cat build.sh Info.plist Sources/*.swift ../UsageReader.swift ../History.swift ../Accounts.swift \
     ../ClaudeCodeLogs.swift ../LoginNudge.swift ../UpdateCheck.swift; } | shasum | cut -d' ' -f1)"
 if [ "${1:-}" != "--rebuild" ] && [ -x build/UsageMeter.app/Contents/MacOS/UsageMeter ] \
     && [ "$(cat "$STAMP_FILE" 2>/dev/null)" = "$stamp" ]; then

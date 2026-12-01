@@ -589,6 +589,12 @@ public final class UsageReader {
             windows.append(UsageWindow(key: key, percent: util,
                                        resetsAt: (obj["resets_at"] as? String).flatMap(parseISO)))
         }
+        // Some Enterprise seats send the budget only as `spend` (with a 5 h session and no
+        // `extra_usage` object): it becomes the same "extra_usage" window, so its history goes on.
+        if !windows.contains(where: { $0.key == "extra_usage" }), let spend = parseSpend(root) {
+            let pct = Double(spend.used.minor) / Double(spend.limit.minor) * 100
+            windows.append(UsageWindow(key: "extra_usage", percent: pct, resetsAt: nil))
+        }
         if let i = windows.firstIndex(where: { $0.key == "extra_usage" }), let spend = parseSpend(root) {
             let w = windows[i]
             // A `limits` row of kind "spend" carries the real reset and period (gateway spec);

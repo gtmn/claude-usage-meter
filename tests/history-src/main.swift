@@ -303,4 +303,76 @@ check("whole units for the menu bar",
       && Money(minor: 100099, exponent: 2, currency: "EUR").wholeUnits == "€1000"
       && Money(minor: 99, exponent: 2, currency: "USD").wholeUnits == "$0")
 
+// Accounts: who was signed in when, and whose the history recorded before that is.
+let claudeJSON = #"{"oauthAccount":{"organizationUuid":"org-1","accountUuid":"acc-1","organizationName":"Example Org","emailAddress":"x@example.com"}}"#
+let me = AccountIdentity.parse(Data(claudeJSON.utf8))
+check("account: hashed id and org name, nothing else", me?.id.count == 16 && me?.name == "Example Org" && !(me?.id.contains("org-1") ?? true))
+check("account: same IDs, same hash", AccountIdentity.parse(Data(claudeJSON.utf8)) == me)
+check("account: none without oauthAccount", AccountIdentity.parse(Data(#"{"numStartups":3}"#.utf8)) == nil)
+let other = AccountIdentity(id: "bbbbbbbbbbbbbbbb", name: "Other Org")
+
+// A budget-only account until 23:05; then a 5 h session alone (its budget not read yet); then both.
+var pts: [HistoryPoint] = []
+var tt = at("2026-11-30 20:00")
+while tt < at("2026-12-01 23:06") { pts.append(HistoryPoint(t: tt, key: "extra_usage", percent: 40, usedMinor: 80000)); tt += 600 }
+tt = at("2026-12-01 23:49")
+while tt < at("2026-12-02 01:00") { pts.append(HistoryPoint(t: tt, key: "five_hour", percent: 2)); tt += 600 }
+while tt < at("2026-12-02 02:00") {
+  pts.append(HistoryPoint(t: tt, key: "five_hour", percent: 3)); pts.append(HistoryPoint(t: tt, key: "extra_usage", percent: 1, usedMinor: 400)); tt += 600
+}
+let switched = UsageHistory(points: pts)
+let log1 = AccountLog.starting(history: switched, account: me!, kind: .budgetSession, now: at("2026-12-02 02:00"))
+check("split where the plan kind changed, at the first session point",
+      log1.periods.map(\.account) == [AccountLog.earlier, me!.id] && log1.periods.last?.since == at("2026-12-01 23:49")
+      && log1.periods.first?.kind == .budget)
+check("earlier points are the earlier account's",
+      switched.history(for: AccountLog.earlier, in: log1).points.allSatisfy { $0.t < at("2026-12-01 23:10") }
+      && switched.history(for: me!.id, in: log1).points.first?.t == at("2026-12-01 23:49"))
+
+// The first fetch of the new kind isn't recorded yet when the log starts: it counts as the latest.
+let notYet = UsageHistory(points: pts.filter { $0.t < at("2026-12-02 01:00") })
+let log1b = AccountLog.starting(history: notYet, account: me!, kind: .budgetSession, now: at("2026-12-02 01:00"))
+check("split before the new kind's first recorded point", log1b.periods.map(\.account) == [AccountLog.earlier, me!.id]
+      && log1b.periods.last?.since == at("2026-12-01 23:49"))
+let onlyOld = UsageHistory(points: pts.filter { $0.t < at("2026-12-01 23:10") })
+check("…or at the fetch now, when nothing after the old kind was recorded",
+      AccountLog.starting(history: onlyOld, account: me!, kind: .budgetSession, now: at("2026-12-02 01:00")).periods.last?.since == at("2026-12-02 01:00"))
+
+// Pro/Max all along, a model's weekly limit appearing later: the same account, no split.
+var pro: [HistoryPoint] = []
+tt = at("2026-11-20 08:00")
+while tt < at("2026-11-21 08:00") {
+  pro.append(HistoryPoint(t: tt, key: "five_hour", percent: 10)); pro.append(HistoryPoint(t: tt, key: "seven_day", percent: 20))
+  if tt > at("2026-11-20 20:00") { pro.append(HistoryPoint(t: tt, key: "seven_day_fable", percent: 5)) }
+  tt += 600
+}
+let log2 = AccountLog.starting(history: UsageHistory(points: pro), account: me!, kind: .limits, now: at("2026-11-21 08:00"))
+check("no kind change: the whole history is the current account's",
+      log2.periods.count == 1 && log2.periods[0].since == at("2026-11-20 08:00"))
+check("empty history: starts now", AccountLog.starting(history: UsageHistory(), account: me!, kind: nil, now: at("2026-11-21 08:00")).periods.first?.since == at("2026-11-21 08:00"))
+
+// Switching back and forth, then carrying one over.
+var log3 = log2
+check("same account: no switch", log3.observe(me!, kind: .limits, at: at("2026-11-21 09:00")) == nil && log3.periods.count == 1)
+check("another account: a switch, naming the one before", log3.observe(other, kind: .budget, at: at("2026-11-22 09:00"))?.account == me!.id)
+_ = log3.observe(me!, kind: .limits, at: at("2026-11-23 09:00"))
+check("owner by time", log3.owner(at: at("2026-11-22 12:00")) == other.id && log3.owner(at: at("2026-11-23 12:00")) == me!.id
+      && log3.owner(at: at("2026-11-01 00:00")) == me!.id)
+check("accounts, newest first, with when each was last signed in",
+      log3.accounts.map(\.account) == [me!.id, other.id] && log3.accounts[0].until == nil && log3.accounts[1].until == at("2026-11-23 09:00"))
+check("a stale reading doesn't switch", log3.observe(other, kind: .budget, at: at("2026-11-22 10:00")) == nil && log3.periods.count == 3)
+log3.carryOver(other.id, into: me!.id)
+check("carried over: one account, the other's points join it",
+      log3.accounts.map(\.account) == [me!.id] && log3.owner(at: at("2026-11-22 12:00")) == me!.id)
+log3.carryOver(me!.id, into: other.id)
+check("no carry-over in a circle", log3.owner(other.id) == me!.id && log3.carriedOver[me!.id] == nil)
+log3.separate(other.id)
+check("separate again", log3.owner(at: at("2026-11-22 12:00")) == other.id)
+
+let accURL = FileManager.default.temporaryDirectory.appendingPathComponent("usage-meter-test-accounts-\(getpid()).json")
+try! log3.save(to: accURL)
+check("account log round trip", AccountLog.load(from: accURL) == log3)
+check("no log without a file", AccountLog.load(from: accURL.appendingPathExtension("missing")) == nil)
+try? FileManager.default.removeItem(at: accURL)
+
 exit(failures == 0 ? 0 : 1)

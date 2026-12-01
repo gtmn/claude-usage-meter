@@ -150,6 +150,21 @@ options that were ruled out, so they aren't tried again.
   be about 6 MB a year instead of about 2, rewritten on every fetch, for nothing visible: the long view
   draws hourly peaks.
 
+- **The history knows which account it's from** (2026-12-02). The usage data has no account in it, so
+  the app reads who is signed in from Claude Code's `~/.claude.json` (`oauthAccount`): only the
+  organisation and account IDs, kept as a 16-digit SHA-256 hash, and the organisation's name. Who was
+  signed in when is a list of periods in `accounts.json`, not a field on every point: `history.json`
+  keeps its format and size, and a point belongs to the period it falls in. Carrying an account over
+  joins its periods to another account (a permanent move) and can be undone. History from before the
+  app tracked accounts is split where the kind of plan last changed (budget only, budget with a 5-hour
+  session, Pro/Max), counting the fetch at the time as the latest; without a change it's the current
+  account's, since a switch between two accounts of one kind can't be seen afterwards. A 5-hour session
+  with neither a budget nor a week counts as unknown there: its budget may just not have been read
+  (as before the app read `spend` alone).
+- **A budget sent only as `spend`** (2026-12-02): some Enterprise seats send `spend` and a 5-hour session
+  but no `extra_usage` object. The budget becomes the usual `extra_usage` window, so its history goes on
+  under the same key. Before, the app dropped it and showed only the session.
+
 - **Unrecorded stretches are estimated from Claude Code's logs** (`~/.claude/projects/**/*.jsonl`, deduplicated
   by message id + requestId, priced at list prices), scaled to the real totals at both ends of a gap.
 - **Drawing rule:** everything the app didn't record itself is drawn in grey. The hover says "no activity"
