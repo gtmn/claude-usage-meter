@@ -37,7 +37,7 @@ the settings, how the app gets its data, installing, and the command-line reader
     or in money for the budget, *Lasts until the reset — on track for about $1,240*
   - reset time
 - **The budget's reset date** isn't part of the usage data. The app takes the real one from
-  the [status-line snapshot](#optional-status-line-snapshot) when you've set that up (Claude Code
+  the [status-line snapshot](#optional-claude-code-status-line) when you've set that up (Claude Code
   passes it as `rate_limits.spend_limit`, along with the period: monthly, weekly or daily).
   Without it, the app assumes 00:00 UTC on the 1st of each month and marks the date *(assumed)*,
   until it sees a reset happen: the amount falling between two fetches within 20 minutes of
@@ -325,10 +325,13 @@ xattr -dr com.apple.quarantine /Applications/UsageMeter.app
 Homebrew is still the easier way: no warning, and `brew upgrade` updates it. Turn on
 **Open at login** in the popup's settings to start it at login.
 
-## Optional: status-line snapshot
+## Optional: Claude Code status line
 
-Recommended on Enterprise/Team seats, where it supplies the budget's real reset date.
-Copy the script and point Claude Code's status line at it in `~/.claude/settings.json`:
+[`statusline-snapshot.sh`](../statusline-snapshot.sh) does two things each time Claude Code
+redraws its status line: it saves the limits for the app (the snapshot, recommended on
+Enterprise/Team seats, where it supplies the budget's real reset date), and it prints a status
+line about the session. Copy the script and point Claude Code's status line at it in
+`~/.claude/settings.json`:
 
 ```bash
 cp statusline-snapshot.sh ~/.claude/   # from a checkout; Homebrew puts it in $(brew --prefix)/share/claude-usage-meter/
@@ -338,8 +341,30 @@ cp statusline-snapshot.sh ~/.claude/   # from a checkout; Homebrew puts it in $(
 "statusLine": { "type": "command", "command": "~/.claude/statusline-snapshot.sh" }
 ```
 
-Already using a status line? Keep it by setting `NEXT_STATUSLINE` to its command;
-the script passes the same input on to it.
+Claude Code runs status lines in the terminal (`claude`), not in the desktop app's Code tab.
+The line looks like this:
+
+```
+Opus 5.5  ·  ctx 236k ▓▓▓▓▓▓░░░░ of 400k  ·  $4.12  ·  5h 20%  ·  7d 60%
+```
+
+| Part | What it says |
+|---|---|
+| `Opus 5.5` | The model |
+| `ctx 236k` | Tokens in context: what the next request reads again (input plus both cache halves; the reply's output isn't counted until the next turn reads it back). It turns **yellow from 200k** — a good moment for `/compact` or a fresh session at the next natural break — and **red from 90% of the bar**, where auto-compact is close |
+| `▓▓▓▓▓▓░░░░ of 400k` | The same against the auto-compact window, where Claude Code compacts on its own: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else `autoCompactWindow` from the managed, project or user settings, held to 100k – the model's window as Claude Code does. Without one, or with auto-compact off, the whole context window (`of 1M`) |
+| `ctx ~18k` | Right after `/compact` Claude Code passes no size until its next reply, so the line shows the size the compaction left, from the end of the session's transcript (`~`: the count Claude Code recorded at the compaction; its next reply gives the exact size). A resumed session shows its last reply's size. `ctx –`: nothing known yet |
+| `$4.12` | This session's cost at list prices (`cost.total_cost_usd`), hidden while it's $0 |
+| `cache cold` | The prompt cache has expired: the next request writes the whole context to the cache again, the most expensive kind of request. Only shows when Claude Code redraws the line while you're away, so set `"refreshInterval"` (seconds) in the `statusLine` entry if you want it |
+| `5h 20%` `7d 60%` `budget 21%` | The limits used, as in the app's colours: yellow from 80%, orange from 90%, red at 100% (by the number now, not the projection; the app has that) |
+
+Settings, as environment variables in front of the command, e.g.
+`"command": "USAGE_METER_CONTEXT_WARN=150k ~/.claude/statusline-snapshot.sh"`:
+
+- `USAGE_METER_CONTEXT_WARN=150k` moves the yellow mark (default `200k`; plain numbers work too).
+- `NO_COLOR=1` prints without colours.
+- `NEXT_STATUSLINE` keeps a status line you already use: the script still saves the snapshot,
+  then passes the same input on to that command and prints what it prints instead of its own line.
 
 ## Uninstall
 
@@ -361,7 +386,7 @@ rm ~/Library/Logs/UsageMeter.log
 defaults delete local.usagemeter.UsageMeter      # its settings
 ```
 
-If you set up the [status-line snapshot](#optional-status-line-snapshot), also remove
+If you set up the [status-line snapshot](#optional-claude-code-status-line), also remove
 `~/.claude/statusline-snapshot.sh`, `~/.claude/usage-snapshot.json` and the `statusLine` entry in
 `~/.claude/settings.json` (or set it back to your earlier command, if you used `NEXT_STATUSLINE`).
 The `UsageMeter-login-check` folder it runs `claude mcp list` in is in the temporary folder, which

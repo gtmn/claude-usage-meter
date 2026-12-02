@@ -38,6 +38,17 @@ options that were ruled out, so they aren't tried again.
 - **Status line as the fallback source.** Claude Code passes `rate_limits` to status-line commands, so the
   script works without the token. It only runs where Claude Code runs status lines: in our checks the
   terminal, not the desktop app's Code tab.
+- **The status line warns by tokens in context, not by % of the window** (2026-12-01). Most of a
+  session's cost is re-reading a large context, so what matters is the absolute size: yellow from 200k
+  (`/compact` or a fresh session at the next break), red from 90% of the auto-compact window. With a 1M
+  window a percentage warns far too late: claude-powerline's default critical colour at 80% is 800k, and
+  ccstatusline has no warning colours. Both were looked at (both MIT) and their ideas re-implemented,
+  no code copied: tokens = input + both cache halves (no output), the bar against the auto-compact window
+  where one is set (ccstatusline's "usable" %), and the size after `/compact` from the transcript's
+  `compact_boundary.postTokens` while Claude Code passes `current_usage: null`. Left out: cache hit rate
+  and miss widgets, a cache countdown (it only moves with `refreshInterval`; a plain `cache cold` says what
+  costs money), compaction counts, git and themes. The 5h/7d colours go by the number now, not the
+  projection, which stays in the app. Plain bash 3.2 and the system `jq`, four `jq` runs per redraw.
 - **Claude's daily spend endpoint is not used.** `claude.ai/api/organizations/{org}/usage/spend` rejects OAuth
   tokens and sits behind Cloudflare's bot check. Don't try to get around the bot check.
 

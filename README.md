@@ -24,6 +24,9 @@ on Enterprise/Team seats. No browser cookie to paste: it reuses the login that
   point, step back through earlier periods, or look at it per day, week or month.
 - **Enterprise/Team budgets** in % or dollars, and Pro/Max **extra usage** as its own item.
 - **One-click updates** (opt-in), and a **command-line reader**, `claude-usage`.
+- **Claude Code status line** (optional): tokens in context with a bar up to auto-compact, yellow
+  from 200k and red near the compaction, the session's cost, a cold prompt cache and your limits
+  ([details](docs/GUIDE.md#optional-claude-code-status-line)).
 
 Everything in detail, including all settings: the [guide](docs/GUIDE.md).
 
@@ -73,7 +76,7 @@ Besides `api.anthropic.com` it talks only to GitHub, and only when you turn on u
 | `UpdateCheck.swift` | The opt-in update check's plain parts: versions, release files, checksums |
 | `MenuBar/` | The SwiftUI menu bar app |
 | `main.swift` | Command-line reader |
-| `statusline-snapshot.sh` | Claude Code status-line command for the fallback |
+| `statusline-snapshot.sh` | Claude Code status line: saves the limits for the fallback, shows context, cost and limits |
 | `tests/` | Scenario checks |
 | `docs/GUIDE.md` | Everything the app shows, its settings, how it gets the data, installing |
 | `docs/DEVELOPMENT.md` | Building, testing, screenshots, releasing |

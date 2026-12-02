@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds and runs the scenario checks (wording, projections, error messages).
+# Builds and runs the scenario checks (wording, projections, error messages, status line).
 set -euo pipefail
 cd "$(dirname "$0")"
 swiftc -O -target "$(uname -m)-apple-macos14.0" -o tests/outlook UsageReader.swift History.swift tests/outlook-src/main.swift
@@ -18,3 +18,5 @@ echo
 ./tests/history
 echo
 ./tests/menubar
+echo
+./tests/statusline.sh
