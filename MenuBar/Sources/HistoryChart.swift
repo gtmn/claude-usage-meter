@@ -1535,7 +1535,7 @@ struct LimitsHistoryChart: View {
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
             return Line(key: key, name: "\(model) (7 d)", short: model, color: color)
         } + others.flatMap { o in
-            [("seven_day", "7d", weekColor), ("five_hour", "5h", sessionColor)].map { key, short, color in
+            ([("seven_day", "7d", weekColor), ("five_hour", "5h", sessionColor)] as [(String, String, Color)]).map { key, short, color in
                 Line(key: "\(o.id)|\(key)", name: "\(Self.short(o.name)) \(short)", short: "\(Self.short(o.name)) \(short)",
                      color: color.opacity(0.8), source: o.history, dataKey: key)
             }
