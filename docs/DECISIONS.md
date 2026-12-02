@@ -170,6 +170,19 @@ options that were ruled out, so they aren't tried again.
   move) or keep it separate (switching back and forth). Log estimates only use Claude Code
   activity from while the signed-in account was signed in. Each chart keeps its own ‹ ›: a month
   and a week don't step together.
+- **Accounts share charts by unit, a line each** (2026-12-02), not one block per account: seeing
+  the old and the new account's spending side by side is the point. Budgets share a $ chart (in
+  dollars, not %: $500 and $2,000 budgets give % of different limits), session and weekly limits
+  a % chart (each line is % of its own limit). Never summed: two accounts' money isn't one budget.
+  Per day puts the accounts' bars side by side, not stacked, for the same reason. Pro/Max extra
+  usage stays its own chart: money on top of a plan isn't a budget. Budgets in different currencies
+  don't share a scale. In the $ chart the signed-in account is the usual blue and others ochre
+  (validated for Fable's line; no Fable line in a $ chart); in the % chart colour already means
+  week, session or Fable, so other accounts are thinner (1.25 pt) at 80% opacity, which keeps blue
+  at 3:1 or more in both modes (55% gave about 2:1). Other accounts' lines are never dashed (that's
+  a projection here), get no end labels in the % chart (they landed on the signed-in account's),
+  and are named by the legend and the hover. A long view spans every account's periods, each
+  labelled from its own.
 - **A budget sent only as `spend`** (2026-12-02): some Enterprise seats send `spend` and a 5-hour session
   but no `extra_usage` object. The budget becomes the usual `extra_usage` window, so its history goes on
   under the same key. Before, the app dropped it and showed only the session.

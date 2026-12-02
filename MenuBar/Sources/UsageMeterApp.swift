@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -83,8 +83,8 @@ enum PreviewRenderer {
         var accounts: AccountLog?
         if live, let h = previewHistory {
             accounts = AccountLog.load() ?? AccountIdentity.current().map { .starting(history: h, account: $0, kind: snap.planKind, now: Date()) }
-        } else if CommandLine.arguments.contains("accounts") {
-            let (h, log) = UsageHistory.sampleAccounts(for: snap)
+        } else if CommandLine.arguments.contains("accounts") || CommandLine.arguments.contains("accounts=same") {
+            let (h, log) = UsageHistory.sampleAccounts(for: snap, sameKind: CommandLine.arguments.contains("accounts=same"))
             previewHistory = h; accounts = log; logs = []
         }
         let model = UsageModel(preview: snap,

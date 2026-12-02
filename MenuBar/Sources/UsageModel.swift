@@ -196,9 +196,10 @@ extension UsageHistory {
 
     /// Two made-up accounts for previews (`accounts`): "Example Org" of another kind until two days
     /// ago, then "Sample Co", the snapshot's. The switch note asks about the earlier one.
-    static func sampleAccounts(for snap: UsageSnapshot, now: Date = Date()) -> (UsageHistory, AccountLog) {
+    /// `sameKind`: both of the snapshot's kind (their lines share the charts).
+    static func sampleAccounts(for snap: UsageSnapshot, now: Date = Date(), sameKind: Bool = false) -> (UsageHistory, AccountLog) {
         let switchAt = now.addingTimeInterval(-2 * 86400)
-        let base = snap.isBudgetOnly ? UsageSnapshot.sample([]) : UsageSnapshot.sampleEnterprise(over: false)
+        let base = sameKind ? snap : snap.isBudgetOnly ? UsageSnapshot.sample([]) : UsageSnapshot.sampleEnterprise(over: false)
         // As fetched when it was last signed in: its budget's month is the one of the switch.
         let otherSnap = UsageSnapshot(source: .oauth, capturedAt: switchAt, windows: base.windows.map { w in
             w.key == "extra_usage" ? w.withReset(Spend.assumedReset(after: switchAt), assumed: true)

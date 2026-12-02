@@ -37,14 +37,19 @@ struct HistoryChart: View {
                                options: [("all", "All"), (me, Self.short(model.accountName ?? "This account"))]
                                    + others.map { ($0.id, Self.short(Self.name($0))) })
                 }
-                if pick == "all" || pick == me {
+                if pick == "all" && !others.isEmpty {
+                    SharedCharts(model: model, snapshot: s, now: asOf, others: others)
+                }
+                if pick == me {
                     VStack(alignment: .leading, spacing: 6) {
                         if !others.isEmpty { AccountHeading(name: model.accountName ?? "This account", detail: "signed in") }
                         AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf)
                     }
+                } else if others.isEmpty {
+                    AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf)
                 }
                 ForEach(others) { a in
-                    if pick == "all" || pick == a.id {
+                    if pick == a.id || (pick == "all" && !SharedCharts.shares(a, with: s, among: others)) {
                         VStack(alignment: .leading, spacing: 6) {
                             AccountHeading(name: Self.name(a), detail: "last seen " + Self.seen.string(from: a.lastSeen))
                             AccountCharts(snapshot: a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true)
@@ -62,9 +67,84 @@ struct HistoryChart: View {
     /// A chip's label: long organisation names would push the switch past the popup's width.
     static func short(_ name: String) -> String { name.count > 16 ? String(name.prefix(15)) + "…" : name }
 
-    private static let seen: DateFormatter = {
+    static let seen: DateFormatter = {
         let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = "d MMM, HH:mm"; return f
     }()
+}
+
+/// All accounts at once: those with a $ budget share one $ chart, those with session or weekly
+/// limits one % chart, a line each (never added up). The signed-in account leads each chart; a
+/// chart without it is led by the most recent other account, as when last seen.
+private struct SharedCharts: View {
+    @ObservedObject var model: UsageModel
+    let snapshot: UsageSnapshot
+    let now: Date
+    let others: [UsageModel.OtherAccount]
+
+    static func hasLimits(_ s: UsageSnapshot) -> Bool { s.window("five_hour") != nil || s.window("seven_day") != nil }
+    static func currency(_ s: UsageSnapshot) -> String? { s.hasOwnBudget ? s.window("extra_usage")?.spend?.limit.currency : nil }
+
+    /// The budget accounts that go in the $ chart: the leader's currency only (amounts in two
+    /// currencies can't share a scale).
+    static func budgetMembers(_ s: UsageSnapshot, _ others: [UsageModel.OtherAccount]) -> [UsageModel.OtherAccount] {
+        let code = currency(s) ?? others.compactMap { currency($0.snapshot) }.first
+        return others.filter { currency($0.snapshot) == code && code != nil }
+    }
+
+    /// Whether `a` is drawn in a shared chart (or needs its own charts below).
+    static func shares(_ a: UsageModel.OtherAccount, with s: UsageSnapshot, among others: [UsageModel.OtherAccount]) -> Bool {
+        budgetMembers(s, others).contains { $0.id == a.id } || hasLimits(a.snapshot)
+    }
+
+    var body: some View {
+        let s = snapshot
+        let me = model.accountName ?? "This account"
+        let budgets = Self.budgetMembers(s, others)
+        let limits = others.filter { Self.hasLimits($0.snapshot) }
+        VStack(alignment: .leading, spacing: 12) {
+            // $: the signed-in account's budget leads, or else the latest other account's.
+            if s.hasOwnBudget, let w = s.window("extra_usage") {
+                BudgetHistoryChart(window: w, history: model.accountHistory,
+                                   logWeights: s.isBudgetOnly ? model.accountLogWeights : [], now: now,
+                                   others: budgets.map(Self.overlay), name: me)
+            } else if let lead = budgets.first, let w = lead.snapshot.window("extra_usage") {
+                led(by: lead) {
+                    BudgetHistoryChart(window: w, history: lead.history, logWeights: [], now: lead.lastSeen, frozen: true,
+                                       others: budgets.dropFirst().map(Self.overlay), name: HistoryChart.name(lead))
+                }
+            }
+            // %: session and week lines.
+            if Self.hasLimits(s) {
+                LimitsHistoryChart(history: model.accountHistory, week: s.window("seven_day"), session: s.window("five_hour"),
+                                   now: now, models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(),
+                                   others: limits.map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) },
+                                   name: me)
+            } else if let lead = limits.first {
+                led(by: lead) {
+                    LimitsHistoryChart(history: lead.history, week: lead.snapshot.window("seven_day"),
+                                       session: lead.snapshot.window("five_hour"), now: lead.lastSeen, frozen: true,
+                                       others: limits.dropFirst().map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) },
+                                       name: HistoryChart.name(lead))
+                }
+            }
+            // Pro/Max extra usage stays the signed-in account's own: money on top of a plan isn't a budget.
+            if !s.hasOwnBudget, let w = s.extraUsage {
+                BudgetHistoryChart(window: w, history: model.accountHistory, logWeights: [], now: now, extra: true)
+            }
+        }
+    }
+
+    static func overlay(_ a: UsageModel.OtherAccount) -> BudgetOverlay {
+        BudgetOverlay(id: a.id, name: HistoryChart.name(a), window: a.snapshot.window("extra_usage")!, history: a.history)
+    }
+
+    /// A chart the signed-in account isn't in: named by the account that leads it.
+    private func led<C: View>(by a: UsageModel.OtherAccount, @ViewBuilder _ chart: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AccountHeading(name: HistoryChart.name(a), detail: "last seen " + HistoryChart.seen.string(from: a.lastSeen))
+            chart()
+        }
+    }
 }
 
 /// An account's name above its charts, when there's more than one account.
@@ -107,6 +187,99 @@ private struct AccountCharts: View {
                     BudgetHistoryChart(window: w, history: history, logWeights: [], now: now, extra: true, frozen: frozen)
                 }
             }
+        }
+    }
+}
+
+/// Another account's budget in a shared $ chart: its own line, not added to the signed-in one's.
+struct BudgetOverlay: Identifiable {
+    let id: String
+    let name: String
+    /// Its budget as last seen (size and currency; the reset only matters for its own periods).
+    let window: UsageWindow
+    let history: UsageHistory
+    var limit: Double { window.spend?.limit.amount ?? 0 }
+    private var scale: Double { pow(10, Double(window.spend?.limit.exponent ?? 2)) }
+    func values(_ pts: [HistoryPoint]) -> [(t: Date, value: Double)] {
+        pts.compactMap { p in p.usedMinor.map { (t: p.t, value: Double($0) / scale) } }
+    }
+}
+
+/// Another account's limits in a shared % chart: thinner, lighter lines in the same colours.
+struct LimitsOverlay: Identifiable {
+    let id: String
+    let name: String
+    let history: UsageHistory
+}
+
+/// One line of another account in a chart, in the chart's units.
+struct OverlayLine {
+    let name: String
+    let points: [(t: Date, value: Double)]
+    /// Its budget, drawn as a faint reference line when it fits the scale.
+    var limit: Double? = nil
+}
+
+/// Which line is which account, above a shared $ chart: the signed-in account blue, others ochre.
+struct AccountLegend: View {
+    let main: String?
+    let others: [String]
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        HStack(spacing: 10) {
+            if let main { entry(main, ChartInk.series1(scheme)) }
+            ForEach(others, id: \.self) { entry($0, ChartInk.series3(scheme)) }
+        }
+    }
+    private func entry(_ name: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Capsule().fill(color).frame(width: 10, height: 2)
+            Text(name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+}
+
+/// The value of a line at `t`: its last point at or before it, while the line runs (nothing before
+/// its first point or after its last).
+func value(at t: Date, in pts: [(t: Date, value: Double)]) -> Double? {
+    guard let first = pts.first, let last = pts.last, first.t.isAtOrBefore(t), t.isAtOrBefore(last.t) else { return nil }
+    return pts.last { $0.t.isAtOrBefore(t) }?.value
+}
+
+/// Other accounts' lines in a shared $ chart: ochre, solid (dashed means a projection here), each
+/// named at its end, and its budget as a faint line when it fits.
+@ChartContentBuilder
+func overlayMarks(_ others: [OverlayLine], color: Color, top: Double, code: String, labels: Bool,
+                  decimals: Int = 0) -> some ChartContent {
+    ForEach(Array(others.enumerated()), id: \.offset) { i, o in
+        if let limit = o.limit, limit > 0, limit <= top {
+            RuleMark(y: .value("Budget", limit))
+                .foregroundStyle(ChartInk.muted.opacity(0.6))
+                .lineStyle(StrokeStyle(lineWidth: 1))
+                .annotation(position: .top, alignment: .trailing, spacing: 2) {
+                    Text("\(currency(limit, code)) · \(o.name)").font(.system(size: 9)).foregroundStyle(ChartInk.label)
+                }
+        }
+        // Unrecorded stretches faint, as on the signed-in account's line (never broken up: that would read as dashed).
+        ForEach(ChartGap.gaps(o.points.map { ($0.t, $0.value) })) { g in
+            LineMark(x: .value("Time", g.from.t), y: .value("Spent", g.from.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
+                .foregroundStyle(color.opacity(gapOpacity)).lineStyle(ChartInk.line)
+            LineMark(x: .value("Time", g.to.t), y: .value("Spent", g.to.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
+                .foregroundStyle(color.opacity(gapOpacity)).lineStyle(ChartInk.line)
+        }
+        ForEach(ChartPoint.runs(o.points.map { ($0.t, $0.value) })) { p in
+            LineMark(x: .value("Time", p.t), y: .value("Spent", p.value), series: .value("Run", "other-\(i)-\(p.run)"))
+                .foregroundStyle(color).lineStyle(ChartInk.line)
+        }
+        if let last = o.points.last {
+            PointMark(x: .value("Time", last.t), y: .value("Spent", last.value))
+                .foregroundStyle(color).symbolSize(22)
+                .annotation(position: .top, spacing: 3, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                    if labels {
+                        Text(currency(last.value, code, decimals: decimals)).font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.primary).monospacedDigit()
+                    }
+                }
         }
     }
 }
@@ -411,6 +584,9 @@ private struct PeriodStepper: View {
 private struct PeriodLine: View {
     /// Oldest first; the last may be the current one (its line ends at the latest point).
     let periods: [PeriodSummary]
+    /// The periods the chart spans when they aren't all `periods` (with other accounts: theirs too);
+    /// `periods` are then the ones labelled.
+    var span: [PeriodSummary]? = nil
     let points: [(t: Date, value: Double)]
     let top: Double
     /// A reference line (the budget), labelled.
@@ -422,6 +598,10 @@ private struct PeriodLine: View {
     let accessibility: String
     /// Times the 5 h session hit its limit: orange ticks along the bottom, counted per period.
     var hits: [LimitHit] = []
+    /// Other accounts over the same periods: an ochre line each, with what each of their periods
+    /// reached labelled at its peak.
+    var others: [(name: String, points: [(t: Date, value: Double)], peaks: [(t: Date, value: Double)])] = []
+    var name: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.previewHover) private var previewHover
     @ViewState private var hovered: Date?
@@ -431,17 +611,45 @@ private struct PeriodLine: View {
         let full = Color(nsColor: MenuBarImage.color(.orange))
         let hourly = Self.hourly(points)
         let line = ChartPoint.runs(hourly)
-        let domainStart = periods.first?.start ?? Date(), domainEnd = periods.last?.end ?? Date()
-        let resets = periods.dropFirst().map(\.start)
+        let frame = span ?? periods
+        let domainStart = frame.first?.start ?? Date(), domainEnd = frame.last?.end ?? Date()
+        let resets = frame.dropFirst().map(\.start)
         // An unrecorded stretch across a reset isn't drawn: the value dropped at the reset, not along it.
         let gaps = ChartGap.gaps(hourly).filter { g in !resets.contains { g.from.t < $0 && $0 < g.to.t } }
-        let times = line.map(\.t)
+        let otherLines = others.map { o in
+            (name: o.name, line: ChartPoint.runs(Self.hourly(o.points)), peaks: o.peaks,
+             gaps: ChartGap.gaps(Self.hourly(o.points)).filter { g in !resets.contains { g.from.t < $0 && $0 < g.to.t } })
+        }
+        let times = Array(Set(line.map(\.t) + otherLines.flatMap { $0.line.map(\.t) })).sorted()
         let active = activeHover(hovered, preview: previewHover, times: times)
+        let otherTint = ChartInk.series3(scheme)
         // Reset dates on the axis; every second one when there are many.
         let every = resets.count > 6 ? 2 : 1
         let axisDates = resets.enumerated().filter { (resets.count - 1 - $0.offset) % every == 0 }.map(\.element)
 
+        VStack(alignment: .leading, spacing: 2) {
+        if !others.isEmpty { AccountLegend(main: name, others: others.map(\.name)) }
         Chart {
+            ForEach(Array(otherLines.enumerated()), id: \.offset) { i, o in
+                ForEach(o.gaps) { g in
+                    LineMark(x: .value("Time", g.from.t), y: .value("Used", g.from.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
+                        .foregroundStyle(otherTint.opacity(gapOpacity)).lineStyle(ChartInk.line)
+                    LineMark(x: .value("Time", g.to.t), y: .value("Used", g.to.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
+                        .foregroundStyle(otherTint.opacity(gapOpacity)).lineStyle(ChartInk.line)
+                }
+                ForEach(o.line) { p in
+                    LineMark(x: .value("Time", p.t), y: .value("Used", p.value), series: .value("Run", "other-\(i)-\(p.run)"))
+                        .foregroundStyle(otherTint).lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                }
+                ForEach(Array(o.peaks.enumerated()), id: \.offset) { _, pk in
+                    PointMark(x: .value("Time", pk.t), y: .value("Used", pk.value)).foregroundStyle(otherTint).symbolSize(14)
+                        .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            if active == nil {
+                                Text(format(pk.value)).font(.system(size: 9, weight: .semibold)).foregroundStyle(.primary).monospacedDigit()
+                            }
+                        }
+                }
+            }
             if let limit {
                 RuleMark(y: .value("Limit", limit.value)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
@@ -485,7 +693,18 @@ private struct PeriodLine: View {
                         }
                     }
             }
-            if let h = active, let p = line.last(where: { $0.t == h }) {
+            if let h = active, !others.isEmpty {
+                let leftHalf = h < domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2)
+                let mine = value(at: h, in: line.map { (t: $0.t, value: $0.value) })
+                let rows = [(name ?? "This account", mine)]
+                    + otherLines.map { o in (o.name, value(at: h, in: o.line.map { (t: $0.t, value: $0.value) })) }
+                RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
+                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Tooltip(lines: [tooltipTime.string(from: h)] + rows.compactMap { n, v in v.map { "\(n): \(format($0))" } }
+                                + [Self.periodNote(frame, hits: hits, at: h).first].compactMap { $0 })
+                    }
+            } else if let h = active, let p = line.last(where: { $0.t == h }) {
                 let leftHalf = h < domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2)
                 RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
                     .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
@@ -512,7 +731,8 @@ private struct PeriodLine: View {
         .modifier(HoverLayer(times: times, hovered: $hovered))
         .padding(.top, hits.isEmpty ? 14 : 24)   // room for the end labels (and hit counts) at the top
         .frame(height: hits.isEmpty ? 124 : 134)
-        .accessibilityLabel(accessibility)
+        .accessibilityLabel(accessibility + (others.isEmpty ? "" : ", a line per account"))
+        }
     }
 
     /// At most one point per hour, the highest of it.
@@ -650,6 +870,10 @@ struct BudgetHistoryChart: View {
     var extra = false
     /// An account that isn't signed in, as when last seen: no projection, no log estimates.
     var frozen = false
+    /// Other accounts' budgets in the same currency, drawn as their own lines in every view.
+    var others: [BudgetOverlay] = []
+    /// This chart's account, named in the legend and the hover when there are others.
+    var name: String? = nil
     @AppStorage("budgetChartMode") private var savedMode = "total"
     @Environment(\.previewBudgetMode) private var previewMode
     @Environment(\.previewChartScale) private var previewScale
@@ -675,8 +899,15 @@ struct BudgetHistoryChart: View {
             : points(back: back, start: start, end: end, spend: spend)
         let unit = period == "weekly" ? "week" : period == "daily" ? "day" : "month"
         let units = period == "weekly" ? "weeks" : period == "daily" ? "days" : "months"
-        let oldest = history.series(window.key, from: .distantPast).first { $0.estimated != true }?.t
-        let periods = mode == "overview" ? history.periods(of: window) : []
+        let oldest = ([history.series(window.key, from: .distantPast).first { $0.estimated != true }?.t]
+                      + others.map { $0.history.series($0.window.key, from: .distantPast).first?.t }).compactMap { $0 }.min()
+        let own = mode == "overview" ? history.periods(of: window) : []
+        // With other accounts, the periods span all of them (an account may be the only one in a
+        // month); what each reached is labelled from its own periods.
+        let periods = mode == "overview" && !others.isEmpty
+            ? UsageHistory(points: history.points.filter { $0.key == window.key && $0.estimated != true }
+                           + others.flatMap { o in o.history.points.filter { $0.key == o.window.key } }).periods(of: window)
+            : own
         let what = extra ? "Extra usage" : "Spent"
         let title = mode == "overview" ? (back == 0 ? "Recent \(units)" : "Earlier \(units)")
             : day ? LimitsHistoryChart.dayTitle(start, back: back)
@@ -712,22 +943,32 @@ struct BudgetHistoryChart: View {
                     let page = Array(periods.dropFirst(back * Self.page(period)).prefix(Self.page(period)).reversed())
                     let code = spend.limit.currency, scale = pow(10, Double(spend.limit.exponent))
                     let reached: (PeriodSummary) -> Double = { Double($0.peakUsedMinor ?? 0) / scale }
-                    let top = niceCeil(max(page.map(reached).max() ?? 0, spend.limit.amount) * 1.05)
                     let from = page.first?.start ?? start, to = min(page.last?.end ?? now, now)
-                    PeriodLine(periods: page,
+                    let mine = own.filter { p in page.contains { $0.start == p.start } }.reversed()
+                    let lines = others.map { o in
+                        (name: o.name, points: o.values(o.history.series(o.window.key, from: from, to: to)),
+                         peaks: o.history.periods(of: o.window).filter { from.isAtOrBefore($0.start) && $0.start < to }
+                             .map { (t: $0.lastRecorded, value: o.values([HistoryPoint(t: $0.lastRecorded, key: o.window.key,
+                                                                                      percent: $0.peak, usedMinor: $0.peakUsedMinor)]).first?.value ?? 0) })
+                    }.filter { !$0.points.isEmpty }
+                    let otherTop = lines.flatMap { $0.points.map(\.value) }.max() ?? 0
+                    let top = niceCeil(max(page.map(reached).max() ?? 0, spend.limit.amount, otherTop) * 1.05)
+                    PeriodLine(periods: others.isEmpty ? page : Array(mine), span: others.isEmpty ? nil : page,
                                points: history.series(window.key, from: from, to: to)
                                    .filter { $0.estimated != true && $0.usedMinor != nil }
                                    .map { (t: $0.t, value: Double($0.usedMinor ?? 0) / scale) },
                                top: top, limit: (spend.limit.amount, "\(extra ? "Limit" : "Budget") \(currency(spend.limit.amount, code))"),
                                format: { currency($0, code) }, reached: reached,
-                               accessibility: "Money spent over the last \(page.count) \(units), with each reset marked")
+                               accessibility: "Money spent over the last \(page.count) \(units), with each reset marked",
+                               others: lines, name: name)
                 }
-            } else if filled.count < 2 {
+            } else if filled.count < 2 && overlays(mode: mode, start: start, end: end).allSatisfy({ $0.points.count < 2 }) {
                 EmptyHistory()
             } else if day {
                 BudgetDayLine(window: window, points: filled, start: start, end: end, now: back == 0 ? now : end,
                               resets: dayResets(start: start, end: end, currentStart: currentStart),
-                              limitName: extra ? "Limit" : "Budget", title: title)
+                              limitName: extra ? "Limit" : "Budget", title: title,
+                              others: overlays(mode: mode, start: start, end: end), name: name)
             } else if mode == "daily" {
                 // Local days, like Day: those the period covers for at least half the day, each
                 // counted in full (also across a reset), so a bar is the Day view's "+$…".
@@ -737,10 +978,17 @@ struct BudgetHistoryChart: View {
                 DailySpendBars(window: window,
                                days: UsageHistory.dailySpend(dayPoints(start: from, end: to, currentStart: currentStart, spend: spend)),
                                dayStarts: dayStarts, start: from, end: to,
-                               now: back == 0 ? now : end)
+                               now: back == 0 ? now : end,
+                               others: others.compactMap { o in
+                                   let pts = o.history.series(o.window.key, from: .distantPast, to: to).filter { $0.usedMinor != nil }
+                                   guard pts.contains(where: { from.isAtOrBefore($0.t) }) else { return nil }
+                                   let days = UsageHistory.dailySpend(UsageHistory.budgetDay(pts, from: from, to: to)).filter { $0.usedMinor > 0 }
+                                   return (name: o.name, days: days, scale: pow(10, Double(o.window.spend?.limit.exponent ?? 2)))
+                               }, name: name)
             } else {
                 BudgetLine(window: window, points: filled, start: start, reset: end, now: back == 0 ? now : end,
-                           limitName: extra ? "Limit" : "Budget", past: back > 0 || frozen)
+                           limitName: extra ? "Limit" : "Budget", past: back > 0 || frozen,
+                           others: overlays(mode: mode, start: start, end: end), name: name)
             }
             if mode != "overview", let note = Self.footnote(filled, start: start,
                                                             usesLogs: !extra && !frozen && (day ? end > currentStart : back == 0)) {
@@ -752,6 +1000,19 @@ struct BudgetHistoryChart: View {
 
     /// The current period: recorded, with the unrecorded start estimated from Claude Code's logs.
     /// A past one: what was recorded, as it was (the logs are only read for the current period).
+    /// Other accounts' lines over `start`…`end`: in Day from what each had at 00:00, otherwise each
+    /// account's own amounts in the period. Only accounts with points in it.
+    private func overlays(mode: String, start: Date, end: Date) -> [OverlayLine] {
+        others.compactMap { o in
+            let key = o.window.key
+            let pts = mode == "day"
+                ? UsageHistory.budgetDay(o.history.series(key, from: .distantPast, to: end).filter { $0.usedMinor != nil }, from: start, to: end)
+                : o.history.budgetSeries(key, periodStart: start, to: end)
+            guard pts.contains(where: { start.isAtOrBefore($0.t) && $0.t < end && $0.estimated != true }) else { return nil }
+            return OverlayLine(name: o.name, points: o.values(pts), limit: mode == "day" ? nil : o.limit)
+        }
+    }
+
     private func points(back: Int, start: Date, end: Date, spend: Spend) -> [HistoryPoint] {
         guard back == 0 else { return history.budgetSeries(window.key, periodStart: start, to: end) }
         let current = HistoryPoint(t: now, key: window.key, percent: window.percent, usedMinor: spend.used.minor)
@@ -826,6 +1087,10 @@ private struct BudgetLine: View {
     var limitName = "Budget"
     /// A past period: no projection, and the line ends at its last recorded amount.
     var past = false
+    /// Other accounts' budgets in this period (same currency), each its own line.
+    var others: [OverlayLine] = []
+    /// The signed-in account's name, for the legend and the hover when there are others.
+    var name: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.previewHover) private var previewHover
     @ViewState private var hovered: Date?
@@ -847,15 +1112,19 @@ private struct BudgetLine: View {
             ChartProjection(now: now, from: spend.used.amount, end: reset, to: to,
                             endLabel: "≈ " + spend.approx(percent: to / spend.limit.amount * 100), hoverText: { "≈ \(currency($0, code)) projected" })
         }
-        let peak = max(endPoint.amount, projected ?? 0)
+        let otherPeak = others.flatMap { $0.points.map(\.value) }.max() ?? 0
+        let peak = max(endPoint.amount, projected ?? 0, otherPeak)
         // Show the whole budget only when the curve gets near it; otherwise the line would hug the floor.
         let showLimit = spend.limit.amount <= niceCeil(peak * 1.15) * 1.5
-        let top = showLimit ? niceCeil(spend.limit.amount * 1.05) : niceCeil(peak * 1.15)
+        let top = showLimit ? niceCeil(max(spend.limit.amount, otherPeak) * 1.05) : niceCeil(peak * 1.15)
         let tint = ChartInk.series1(scheme)
-        let times = line.map(\.t)
+        let times = Array(Set(line.map(\.t) + others.flatMap { $0.points.map(\.t) })).sorted()
         let active = activeHover(hovered, preview: previewHover, times: times, future: projection?.span)
 
+        VStack(alignment: .leading, spacing: 2) {
+        if !others.isEmpty { AccountLegend(main: name, others: others.map(\.name)) }
         Chart {
+            overlayMarks(others, color: ChartInk.series3(scheme), top: top, code: code, labels: active == nil)
             if showLimit {
                 RuleMark(y: .value("Budget", spend.limit.amount))
                     .foregroundStyle(ChartInk.muted)
@@ -890,6 +1159,23 @@ private struct BudgetLine: View {
                 }
             if let h = active, now < h, let projection {
                 projection.hoverMarks(at: h, color: tint, domain: (start, reset))
+            } else if let h = active, !others.isEmpty {
+                // Each account's amount at that time, named.
+                let mine = value(at: h, in: line.map { (t: $0.t, value: $0.value) })
+                let rows = [(name ?? "This account", mine)] + others.map { ($0.name, value(at: h, in: $0.points)) }
+                RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: h < start.addingTimeInterval(reset.timeIntervalSince(start) / 2) ? .trailing : .leading,
+                                alignment: .top, spacing: 6, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Tooltip(lines: [tooltipTime.string(from: h)] + rows.compactMap { n, v in
+                            v.map { "\(n): \(currency($0, code, decimals: spend.limit.exponent))" }
+                        })
+                    }
+                if let mine { PointMark(x: .value("Time", h), y: .value("Spent", mine)).foregroundStyle(tint).symbolSize(36) }
+                ForEach(Array(others.enumerated()), id: \.offset) { _, o in
+                    if let v = value(at: h, in: o.points) {
+                        PointMark(x: .value("Time", h), y: .value("Spent", v)).foregroundStyle(ChartInk.series3(scheme)).symbolSize(36)
+                    }
+                }
             } else if let h = active, let p = line.last(where: { $0.t == h }) {
                 RuleMark(x: .value("Time", p.t)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
                 PointMark(x: .value("Time", p.t), y: .value("Spent", p.value))
@@ -912,7 +1198,8 @@ private struct BudgetLine: View {
         .modifier(HoverLayer(times: times, future: projection?.span, hovered: $hovered))
         .padding(.top, 6)
         .frame(height: 110)
-        .accessibilityLabel("Money spent over time this budget period")
+        .accessibilityLabel("Money spent over time this budget period" + (others.isEmpty ? "" : ", a line per account"))
+        }
     }
 }
 
@@ -926,6 +1213,9 @@ private struct BudgetDayLine: View {
     let resets: [Date]
     var limitName = "Budget"
     let title: String
+    /// Other accounts' amounts over the same day (same currency), each its own line.
+    var others: [OverlayLine] = []
+    var name: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.previewHover) private var previewHover
     @ViewState private var hovered: Date?
@@ -934,7 +1224,7 @@ private struct BudgetDayLine: View {
         let spend = window.spend!
         let code = spend.limit.currency
         let scale = pow(10, Double(spend.limit.exponent))
-        let values = points.map { Double($0.usedMinor ?? 0) / scale }
+        let values = points.map { Double($0.usedMinor ?? 0) / scale } + others.flatMap { $0.points.map(\.value) }
         let line = ChartPoint.runs(points.map { ($0.t, Double($0.usedMinor ?? 0) / scale, $0.estimated == true) })
         let startsLate = points.first.map { $0.t.timeIntervalSince(start) > UsageHistory.fillableGap } ?? false
         let gaps = ChartGap.gaps(points.map { ($0.t, Double($0.usedMinor ?? 0) / scale) })
@@ -944,10 +1234,14 @@ private struct BudgetDayLine: View {
         let axisDecimals = step < 1 ? spend.limit.exponent : 0
         let labelDecimals = high - low < 10 ? spend.limit.exponent : 0
         let tint = ChartInk.series1(scheme)
-        let times = line.map(\.t)
+        let times = Array(Set(line.map(\.t) + others.flatMap { $0.points.map(\.t) })).sorted()
         let active = activeHover(hovered, preview: previewHover, times: times)
 
+        VStack(alignment: .leading, spacing: 2) {
+        if !others.isEmpty { AccountLegend(main: name, others: others.map(\.name)) }
         Chart {
+            overlayMarks(others.map { OverlayLine(name: $0.name, points: $0.points) }, color: ChartInk.series3(scheme),
+                         top: high, code: code, labels: active == nil, decimals: labelDecimals)
             ForEach(resets, id: \.self) { r in
                 RuleMark(x: .value("Reset", r)).foregroundStyle(ChartInk.muted)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
@@ -992,7 +1286,17 @@ private struct BudgetDayLine: View {
                         }
                     }
             }
-            if let h = active, let p = line.last(where: { $0.t == h }) {
+            if let h = active, !others.isEmpty {
+                let mine = value(at: h, in: line.map { (t: $0.t, value: $0.value) })
+                let rows = [(name ?? "This account", mine)] + others.map { ($0.name, value(at: h, in: $0.points)) }
+                RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: h < start.addingTimeInterval(end.timeIntervalSince(start) / 2) ? .trailing : .leading,
+                                alignment: .top, spacing: 6, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Tooltip(lines: [tooltipTime.string(from: h)] + rows.compactMap { n, v in
+                            v.map { "\(n): \(currency($0, code, decimals: spend.limit.exponent))" }
+                        })
+                    }
+            } else if let h = active, let p = line.last(where: { $0.t == h }) {
                 RuleMark(x: .value("Time", p.t)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
                 PointMark(x: .value("Time", p.t), y: .value("Spent", p.value))
                     .foregroundStyle(tint).symbolSize(40)
@@ -1019,6 +1323,7 @@ private struct BudgetDayLine: View {
         .padding(.top, 6)
         .frame(height: 110)
         .accessibilityLabel("Money used over the day, \(title.lowercased())")
+        }
     }
 
     /// A scale around the day's amounts on round steps, with room below the lowest (for the 00:00
@@ -1042,6 +1347,9 @@ private struct DailySpendBars: View {
     /// The days the period shows (`UsageHistory.periodDays`); `start`…`end` spans them.
     let dayStarts: [Date]
     let start: Date, end: Date, now: Date
+    /// Other accounts' days (same currency): a bar each beside the signed-in account's, not on top.
+    var others: [(name: String, days: [DaySpend], scale: Double)] = []
+    var name: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.previewHover) private var previewHover
     @ViewState private var hovered: Date?
@@ -1051,18 +1359,30 @@ private struct DailySpendBars: View {
         let code = spend.limit.currency
         let scale = pow(10, Double(spend.limit.exponent))
         let shown = days.filter { dayStarts.contains($0.day) }
-        let top = niceCeil((shown.map { Double($0.usedMinor) / scale }.max() ?? 0) * 1.15)
+        let otherMax = others.flatMap { o in o.days.filter { dayStarts.contains($0.day) }.map { Double($0.usedMinor) / o.scale } }.max() ?? 0
+        let top = niceCeil(max(shown.map { Double($0.usedMinor) / scale }.max() ?? 0, otherMax) * 1.15)
+        let slots = Double(others.count + 1)
         let tint = ChartInk.series1(scheme)
-        let mids = shown.map { $0.day.addingTimeInterval(43200) }
+        let mids = Array(Set((shown.map(\.day) + others.flatMap { o in o.days.map(\.day) })
+            .filter { dayStarts.contains($0) }.map { $0.addingTimeInterval(43200) })).sorted()
         let active = activeHover(hovered, preview: previewHover, times: mids)
         let today = shown.last { $0.day.isAtOrBefore(now) }
 
+        VStack(alignment: .leading, spacing: 2) {
+        if !others.isEmpty { AccountLegend(main: name, others: others.map(\.name)) }
         Chart {
             ForEach(shown, id: \.day) { d in
-                bars(d, scale: scale, tint: tint, estimated: ChartInk.estimated(scheme), dim: active != nil && active != d.day.addingTimeInterval(43200))
+                bars(d, scale: scale, tint: tint, estimated: ChartInk.estimated(scheme),
+                     dim: active != nil && active != d.day.addingTimeInterval(43200), slot: 0, of: slots)
+            }
+            ForEach(Array(others.enumerated()), id: \.offset) { i, o in
+                ForEach(o.days.filter { dayStarts.contains($0.day) }, id: \.day) { d in
+                    bars(d, scale: o.scale, tint: ChartInk.series3(scheme), estimated: ChartInk.estimated(scheme),
+                         dim: active != nil && active != d.day.addingTimeInterval(43200), slot: Double(i + 1), of: slots)
+                }
             }
             // Selective label: today's amount at the top of its bar.
-            if active == nil, let d = today, d.usedMinor > 0 {
+            if active == nil, others.isEmpty, let d = today, d.usedMinor > 0 {
                 PointMark(x: .value("Day", d.day.addingTimeInterval(43200)), y: .value("Spent", Double(d.usedMinor) / scale))
                     .symbolSize(0)
                     .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -1070,11 +1390,23 @@ private struct DailySpendBars: View {
                             .foregroundStyle(.primary).monospacedDigit()
                     }
             }
-            if let h = active, let d = shown.first(where: { $0.day.addingTimeInterval(43200) == h }) {
+            if let h = active, others.isEmpty, let d = shown.first(where: { $0.day.addingTimeInterval(43200) == h }) {
                 PointMark(x: .value("Day", h), y: .value("Spent", Double(d.usedMinor) / scale))
                     .symbolSize(0)
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         Tooltip(lines: Self.tooltip(d, scale: scale, code: code, decimals: spend.limit.exponent, now: now))
+                    }
+            } else if let h = active, !others.isEmpty {
+                // Each account's day, named (no account: nothing spent that day).
+                let day = h.addingTimeInterval(-43200)
+                let rows = [(name ?? "This account", shown.first { $0.day == day }.map { Double($0.usedMinor) / scale })]
+                    + others.map { o in (o.name, o.days.first { $0.day == day }.map { Double($0.usedMinor) / o.scale }) }
+                PointMark(x: .value("Day", h), y: .value("Spent", rows.compactMap(\.1).max() ?? 0))
+                    .symbolSize(0)
+                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Tooltip(lines: [localDay.string(from: day)] + rows.compactMap { n, v in
+                            v.map { "\(n): \(currency($0, code, decimals: spend.limit.exponent))" }
+                        })
                     }
             }
         }
@@ -1098,12 +1430,16 @@ private struct DailySpendBars: View {
         .modifier(HoverLayer(times: mids, hovered: $hovered))
         .padding(.top, 6)
         .frame(height: 110)
-        .accessibilityLabel("Money spent per day this budget period")
+        .accessibilityLabel("Money spent per day this budget period" + (others.isEmpty ? "" : ", a bar per account"))
+        }
     }
 
     @ChartContentBuilder
-    private func bars(_ d: DaySpend, scale: Double, tint: Color, estimated: Color, dim: Bool) -> some ChartContent {
-        let x0 = d.day.addingTimeInterval(86400 * 0.14), x1 = d.day.addingTimeInterval(86400 * 0.86)
+    private func bars(_ d: DaySpend, scale: Double, tint: Color, estimated: Color, dim: Bool,
+                      slot: Double = 0, of slots: Double = 1) -> some ChartContent {
+        // The day's 72% wide band, split between the accounts shown.
+        let w = 0.72 / slots
+        let x0 = d.day.addingTimeInterval(86400 * (0.14 + w * slot)), x1 = d.day.addingTimeInterval(86400 * (0.14 + w * (slot + 1)))
         let est = Double(d.estimatedMinor) / scale, total = Double(d.usedMinor) / scale
         if est > 0 {
             RectangleMark(xStart: .value("Day", x0), xEnd: .value("Day", x1),
@@ -1152,6 +1488,10 @@ struct LimitsHistoryChart: View {
     var models: [String] = []
     /// An account that isn't signed in, as when last seen: no projection.
     var frozen = false
+    /// Other accounts' session and week lines: thinner and lighter, named in the legend and hover.
+    var others: [LimitsOverlay] = []
+    /// This chart's account, named in the long view's hover when there are others.
+    var name: String? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.previewHover) private var previewHover
     @Environment(\.previewChartScale) private var previewScale
@@ -1161,7 +1501,13 @@ struct LimitsHistoryChart: View {
     /// How many days back (Day), weeks back (Week), or pages of weeks back (Weeks).
     @ViewState private var stepBack = 0
 
-    private struct Line { let key, name, short: String; let color: Color }
+    private struct Line {
+        let key, name, short: String; let color: Color
+        /// Another account's line: its history, drawn thinner and lighter.
+        var source: UsageHistory? = nil
+        var dataKey: String? = nil
+        var faint: Bool { source != nil }
+    }
 
     var body: some View {
         // This week, from the last reset to the next one; without a reset time, the last 7 days.
@@ -1173,7 +1519,9 @@ struct LimitsHistoryChart: View {
         let day = scale == "day"
         let (start, end) = day ? Self.dayRange(now: now, back: back) : Self.weekRange(weekReset ?? now, back: back)
         let seriesEnd = back == 0 ? now : end
-        let oldest = history.series("seven_day", from: .distantPast).first?.t
+        let oldest = ([history] + others.map(\.history)).compactMap { h in
+            (h.series("seven_day", from: .distantPast).first ?? h.series("five_hour", from: .distantPast).first)?.t
+        }.min()
         let projection = back > 0 || frozen ? nil
             : day ? session.flatMap { Self.sessionProjection($0, now: now, dayEnd: end) }
             : weekReset.flatMap { r in week.flatMap { Self.projection($0, reset: r, now: now) } }
@@ -1186,11 +1534,20 @@ struct LimitsHistoryChart: View {
         ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
             return Line(key: key, name: "\(model) (7 d)", short: model, color: color)
+        } + others.flatMap { o in
+            [("seven_day", "7d", weekColor), ("five_hour", "5h", sessionColor)].map { key, short, color in
+                Line(key: "\(o.id)|\(key)", name: "\(Self.short(o.name)) \(short)", short: "\(Self.short(o.name)) \(short)",
+                     color: color.opacity(0.8), source: o.history, dataKey: key)
+            }
         }
         let series = lines.map { l in
-            (l, ChartPoint.runs(history.series(l.key, from: start, to: seriesEnd).map { ($0.t, $0.percent) }))
+            (l, ChartPoint.runs((l.source ?? history).series(l.dataKey ?? l.key, from: start, to: seriesEnd).map { ($0.t, $0.percent) }))
         }.filter { $0.1.count >= 1 }
-        let weeks = overview ? week.map { history.periods(of: $0) } ?? [] : []
+        let ownWeeks = overview ? week.map { history.periods(of: $0) } ?? [] : []
+        // With other accounts, the weeks span all of them; each account's line is its own.
+        let weeks = overview && !others.isEmpty
+            ? week.map { UsageHistory(points: ([history] + others.map(\.history)).flatMap { $0.points.filter { $0.key == "seven_day" } }).periods(of: $0) } ?? []
+            : ownWeeks
         // Times the 5 h session hit its limit this week (only when the plan has a 5 h limit).
         let hits = series.contains { $0.0.key == "five_hour" } ? history.limitHits(from: start, to: seriesEnd) : []
         let times = Array(Set(series.flatMap { $0.1.map(\.t) })).sorted()
@@ -1231,11 +1588,17 @@ struct LimitsHistoryChart: View {
                 } else {
                     let page = Array(weeks.dropFirst(back * weeksPage).prefix(weeksPage).reversed())
                     let from = page.first?.start ?? start, to = min(page.last?.end ?? now, now)
-                    PeriodLine(periods: page,
+                    let mine = ownWeeks.filter { p in page.contains { $0.start == p.start } }.reversed()
+                    let lines = others.map { o in
+                        (name: o.name, points: o.history.series("seven_day", from: from, to: to).map { (t: $0.t, value: $0.percent) },
+                         peaks: [(t: Date, value: Double)]())
+                    }.filter { !$0.points.isEmpty }
+                    PeriodLine(periods: others.isEmpty ? page : Array(mine), span: others.isEmpty ? nil : page,
                                points: history.series("seven_day", from: from, to: to).map { (t: $0.t, value: $0.percent) },
                                top: 100, format: { "\(Int($0.rounded()))%" }, reached: { $0.peak },
                                accessibility: "The weekly limit over the last \(page.count) weeks, with each reset marked",
-                               hits: history.limitHits(from: from, to: to))
+                               hits: history.limitHits(from: from, to: to),
+                               others: lines, name: name ?? "This account")
                 }
             } else if series.allSatisfy({ $0.1.count < 2 }) {
                 EmptyHistory()
@@ -1257,9 +1620,12 @@ struct LimitsHistoryChart: View {
                         ForEach(pts) { p in
                             LineMark(x: .value("Time", p.t), y: .value("Used", p.value),
                                      series: .value("Run", "\(l.key)-\(p.run)"))
-                                .foregroundStyle(l.color).lineStyle(ChartInk.line)
+                                .foregroundStyle(l.color)
+                                .lineStyle(l.faint ? StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round) : ChartInk.line)
                         }
-                        if let last = pts.last, active == nil {
+                        // Other accounts' lines: no end label (they'd land on this account's lines);
+                        // the legend names them and the hover gives their numbers.
+                        if let last = pts.last, active == nil, !l.faint {
                             PointMark(x: .value("Time", last.t), y: .value("Used", last.value))
                                 .foregroundStyle(l.color).symbolSize(24)
                                 .annotation(position: .trailing, spacing: 3) {
@@ -1319,6 +1685,12 @@ struct LimitsHistoryChart: View {
     }
 
 
+
+    /// An account's name, short enough for a line's end label: its first word, at most 8 letters.
+    static func short(_ name: String) -> String {
+        let first = name.split(separator: " ").first.map(String.init) ?? name
+        return first.count > 8 ? String(first.prefix(7)) + "…" : first
+    }
 
     /// Where the weekly line is headed: 100% at the moment it runs out, or the share at the reset.
     /// Same numbers as the outlook sentence, so chart and text agree; nothing while it's too early.

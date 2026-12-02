@@ -78,10 +78,16 @@ the settings, how the app gets its data, installing, and the command-line reader
   - **Several accounts**: each Claude account keeps its own history. When you sign in to another
     one, the popup says whose the history before was. **Carry it over** if you moved to the new
     account for good, so the earlier history shows as the new account's; **Keep separate** if you
-    switch between accounts. A kept-apart account shows under its name below the signed-in one, as
-    it was when last seen ("last seen 1 Dec, 23:05": no projection), and **All · each account**
-    above the charts shows one of them alone. The numbers at the top and the menu bar are always
-    the signed-in account's.
+    switch between accounts. With **All**, kept-apart accounts share the charts, a line each and
+    never added up: every account with a $ budget is in one $ chart (the signed-in account blue,
+    others ochre, each with its own faint budget line; a bar each per day; a line each in Months),
+    and every account with session or weekly limits in one % chart (others' lines thinner and
+    lighter in the same colours). The legend says which line is whose and the hover gives each
+    account's number. An account that isn't signed in shows as it was when last seen: no projection.
+    A chart the signed-in account isn't in is named by the account that leads it ("last seen 1 Dec,
+    23:05"). Pick an account above the charts to see its own charts alone. Budgets in another
+    currency get their own charts. The numbers at the top and the menu bar are always the
+    signed-in account's.
   - on an Enterprise seat with both a budget and a 5h session, the budget comes first (**Monthly
     budget**), then the session.
 
