@@ -44,7 +44,11 @@ the settings, how the app gets its data, installing, and the command-line reader
   00:00 UTC on the 1st confirms the date. A fall at any other time brings *(assumed)* back.
 - **Pro/Max with extra usage turned on:** the same $ amounts appear as an *Extra usage*
   row below the 5h and 7d limits, with its own graph under the 5h/7d one (recorded only:
-  Claude Code's logs can't tell which activity was paid extra). Tick **Extra usage beside it**
+  Claude Code's logs can't tell which activity was paid extra). **Charts** in the View menu
+  switches to **Together**: the extra usage becomes an ochre line with a light fill in the 5h/7d
+  chart, in % of its monthly limit (hover for the amount, "$26 of $50"), so work that goes on
+  while the session or the week is flat at 100% shows as money being spent. Day and Week only;
+  Weeks leaves it out. **Separate** (the default) keeps its own graph. Tick **Extra usage beside it**
   to add a `$` item next to the 5h/7d one in the menu bar, as `%` or the amount.
 - **History graph** in the popup, a line over time like a temperature curve:
   - on an Enterprise/Team seat, money spent across the budget period, with a dashed

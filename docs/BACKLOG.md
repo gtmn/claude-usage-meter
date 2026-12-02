@@ -49,8 +49,8 @@
 
 - **Chart controls redesign** (2026-12-02, accounts branch): one row with `View: All · Together ▾`
   and the range switch; accounts and layout independent (All + Together now shows other budgets in
-  %); a seat's charts get Day · Month · Per day · Months; 5 h hit ticks as tall as the block. See
-  DECISIONS (History and estimates).
+  %); a seat's charts get Day · Month · Per day · Months; 5 h hit ticks as tall as the block; Pro/Max
+  extra usage can show in the 5h/7d chart (Together). See DECISIONS (History and estimates).
 
 - **"Sign in…" tried for real** (2026-11-25): Claude Code's refresh token ran out (`loginEnded:
   time_limit`), the dev build showed it signed out, Sign in… opened `claude auth login` in Terminal and new

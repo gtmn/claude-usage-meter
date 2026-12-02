@@ -214,6 +214,19 @@ options that were ruled out, so they aren't tried again.
   reached, with the 5 h hits as ticks. Session's Months shows the session's highest point per day
   as thin bars: what a month "reached" is about 100% every time, and as a line the daily highs
   zigzag down to 0% on every quiet day.
+- **Pro/Max extra usage in the 5h/7d chart: Together or Separate** (2026-12-02). Once the session
+  or the week is pinned at 100%, work goes on paid from extra usage, which only showed in its own $
+  chart. Together draws it in the % chart as % of its monthly limit (each chart in one unit, as the
+  seat's budget in Together), without the $ chart, so nothing shows twice; Separate is the default.
+  One saved choice with the seat's (its Budget and Session count as Separate). Day and Week only:
+  over eight weeks a monthly limit would need resets of its own marked. Only the account's own, as
+  before. Colour: no fourth hue stays apart from blue, magenta and Fable's ochre (checked with the
+  dataviz skill's validator, ported to Python: aqua and magenta ΔE 1.6 with protan/deutan
+  simulated, violet and blue 1.9, green is the "ok" colour and 4.6 from ochre, orange is the
+  warning colour and 11.6 from magenta for normal vision, under the 15 floor). So the extra line is
+  ochre told apart from Fable by a light fill under it (composite encoding), and named by the
+  legend, its end label and the hover. End labels within 12 points of each other are spread
+  apart (they piled up with three or four lines).
 - **A 5 h limit hit's tick is as tall as it was blocked** (2026-12-02), from 3% of the chart for a
   few minutes to 20% for a whole 5-hour session, so a long block stands out; the hover gives the
   time. History older than 60 days keeps one point per hour, so its hits are mostly "at least" (the
