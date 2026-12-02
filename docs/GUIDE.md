@@ -105,7 +105,9 @@ the settings, how the app gets its data, installing, and the command-line reader
     other accounts' budgets in its currency, its legend saying which line is extra usage and which a
     budget: extra usage is only what went past the plan's limits, a budget is all usage, so they're
     never added up. There it's always money used; Left and % apply to its graph on its own (pick the
-    account in the View menu). The legend says which line is whose and the hover gives each account's number. An
+    account in the View menu). With extra usage **In the limits chart**, other accounts' budgets go
+    there too, each as % of its own budget (a thin neutral line, "Earlier budget (% of $2,000)"; the
+    hover gives the amount), instead of a $ chart under their name. The legend says which line is whose and the hover gives each account's number. An
     account that isn't signed in shows as it was when last seen: no projection. A chart the
     signed-in account isn't in is named by the account that leads it ("last seen 1 Dec, 23:05").
     Budgets in another currency get their own charts. The numbers at the top and the menu bar are

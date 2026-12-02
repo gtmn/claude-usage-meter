@@ -311,11 +311,17 @@ private struct ChartPlan {
         // scale), and the signed-in account's extra usage when it's in that currency.
         let code = Self.currency(s) ?? myExtra?.spend?.limit.currency ?? others.compactMap { Self.currency($0.snapshot) }.first
         let money = others.filter { Self.currency($0.snapshot) == code && code != nil }
+        // Together: the extra usage is in the limits chart, so other accounts' budgets join it there,
+        // each as % of its own (any currency), rather than a $ chart of their own.
+        let budgetsInLimits = extra.together && s.extraUsage != nil && Self.weekly(s)
+        let budgetOverlays = budgetsInLimits ? others.filter { $0.snapshot.hasOwnBudget }.map {
+            LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history, budget: $0.snapshot.window("extra_usage"))
+        } : []
         if s.hasOwnBudget, let w = s.window("extra_usage") {
             mine.append(ChartItem(id: "me-money", kind: .budget(BudgetHistoryChart(
                 window: w, history: model.accountHistory, logWeights: s.isBudgetOnly ? model.accountLogWeights : [], now: now,
                 others: money.map(Self.overlay), name: myName))))
-        } else if let first = money.first, myExtra == nil, let w = first.snapshot.window("extra_usage") {
+        } else if !budgetsInLimits, let first = money.first, myExtra == nil, let w = first.snapshot.window("extra_usage") {
             lead(first, "money", .budget(BudgetHistoryChart(window: w, history: first.history, logWeights: [], now: first.lastSeen, frozen: true,
                                                             others: money.dropFirst().map(Self.overlay), name: HistoryChart.name(first))))
         }
@@ -326,7 +332,8 @@ private struct ChartPlan {
             mine.append(ChartItem(id: "me-limits", kind: .limits(LimitsHistoryChart(
                 history: model.accountHistory, week: s.window("seven_day"), session: s.window("five_hour"),
                 extra: extra.together ? s.extraUsage : nil, extraView: extra, now: now,
-                models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(), others: weeklyOverlays, name: myName))))
+                models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(), others: weeklyOverlays + budgetOverlays,
+                name: myName))))
         } else if let first = weekly.first {
             lead(first, "limits", .limits(LimitsHistoryChart(
                 history: first.history, week: first.snapshot.window("seven_day"), session: first.snapshot.window("five_hour"),
@@ -341,7 +348,7 @@ private struct ChartPlan {
                 others: money.map(Self.overlay), name: myName))))
         }
         // A budget in another currency: its own charts.
-        let alone = others.filter { a in a.snapshot.hasOwnBudget && !money.contains { $0.id == a.id } }.map { a in
+        let alone = others.filter { a in !budgetsInLimits && a.snapshot.hasOwnBudget && !money.contains { $0.id == a.id } }.map { a in
             ChartBlock(id: "alone-" + a.id, heading: (HistoryChart.name(a), "last seen " + HistoryChart.seen.string(from: a.lastSeen)),
                        charts: charts(of: a))
         }
@@ -416,6 +423,8 @@ struct LimitsOverlay: Identifiable {
     let id: String
     let name: String
     let history: UsageHistory
+    /// A budget account's budget, drawn as % of its own (Together, beside extra usage).
+    var budget: UsageWindow? = nil
 }
 
 /// One line of another account in a chart, in the chart's units.
@@ -1909,6 +1918,8 @@ struct LimitsHistoryChart: View {
         /// Another account's line: its history, drawn thinner and lighter.
         var source: UsageHistory? = nil
         var dataKey: String? = nil
+        /// Another account's budget, in % of its own: its size for the hover's amount.
+        var budget: Spend? = nil
         var faint: Bool { source != nil }
     }
 
@@ -1995,17 +2006,17 @@ struct LimitsHistoryChart: View {
         let projectionColor = day ? sessionColor : weekColor
         // Legend: a short line key beside each name (identity is never colour alone;
         // the line ends are labelled too).
+        // Other accounts' lines on a row of their own: with a budget's name they don't fit beside these.
+        let theirs = series.map(\.0).filter(\.faint)
         HStack(spacing: 10) {
-            ForEach(series.map(\.0), id: \.key) { l in
-                HStack(spacing: 4) {
-                    Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
-                    Text(l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
+            ForEach(series.map(\.0).filter { !$0.faint }, id: \.key) { legendEntry($0) }
             if extra != nil, !series.contains(where: { $0.0.key == "extra_usage" }) {
                 Text("Extra usage: none " + (back > 0 ? (day ? "that day" : "that week") : day ? "today" : weekReset == nil ? "in 7 days" : "this week"))
                     .font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1)
             }
+        }
+        if !theirs.isEmpty {
+            HStack(spacing: 10) { ForEach(theirs, id: \.key) { legendEntry($0) } }
         }
         if series.allSatisfy({ $0.1.count < 2 }) {
             EmptyHistory()
@@ -2046,6 +2057,18 @@ struct LimitsHistoryChart: View {
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)
             .accessibilityLabel(label + (projection.map { ", projected \($0.endLabel)" } ?? ""))
+            if theirs.contains(where: { $0.budget != nil }) {
+                Text("A budget is all usage; extra usage only what went past the plan's limits. Each in % of its own limit, never added up.")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func legendEntry(_ l: Line) -> some View {
+        HStack(spacing: 4) {
+            Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
+            Text(l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
@@ -2099,6 +2122,10 @@ struct LimitsHistoryChart: View {
         // Extra usage on two rows: its value, then the money used and left.
         let rows: [String] = series.flatMap { l, pts -> [String] in
             guard let p = nearest(pts, to: h) else { return [] }
+            if let b = l.budget {
+                let amount = currency(p.value / 100 * b.limit.amount, b.limit.currency, decimals: b.limit.exponent)
+                return ["\(l.short) \(Int(p.value.rounded()))% (\(amount) of \(currency(b.limit.amount, b.limit.currency)))"]
+            }
             return l.key == "extra_usage" ? [endText(l, p.value), extraAmount(p.value)] : ["\(l.short) \(Int(p.value.rounded()))%"]
         }
         RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
@@ -2136,8 +2163,14 @@ struct LimitsHistoryChart: View {
         ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
             return Line(key: key, name: "\(model) (7 d)", short: model, color: color)
-        } + extraLine + others.flatMap { o in
-            otherKeys.map { key, short, color in
+        } + extraLine + others.flatMap { o -> [Line] in
+            // A budget account: its budget, in the extra usage's neutral ink (both money), named as a budget.
+            if let b = o.budget, let spend = b.spend {
+                return [Line(key: "\(o.id)|budget", name: "\(Self.short(o.name)) budget (% of \(currency(spend.limit.amount, spend.limit.currency)))",
+                             short: "\(Self.short(o.name)) budget", color: ChartInk.ink(scheme).opacity(0.8), source: o.history,
+                             dataKey: b.key, budget: spend)]
+            }
+            return otherKeys.map { key, short, color in
                 Line(key: "\(o.id)|\(key)", name: "\(Self.short(o.name)) \(short)", short: "\(Self.short(o.name)) \(short)",
                      color: color.opacity(0.8), source: o.history, dataKey: key)
             }
@@ -2153,6 +2186,10 @@ struct LimitsHistoryChart: View {
                 let used = raw.map { p in (t: p.t, value: p.usedMinor.map { Double($0) / Double(limit.minor) * 100 } ?? p.percent) }
                 guard let first = used.firstIndex(where: { $0.value > 0 }) else { return (l, []) }
                 return (l, ChartPoint.runs(used[max(first - 1, 0)...].map { ($0.t, left ? max(100 - $0.value, 0) : $0.value) }))
+            }
+            // A budget from the money where recorded, as % of that budget.
+            if let b = l.budget, b.limit.minor > 0 {
+                return (l, ChartPoint.runs(raw.map { p in (p.t, p.usedMinor.map { Double($0) / Double(b.limit.minor) * 100 } ?? p.percent) }))
             }
             return (l, ChartPoint.runs(raw.map { ($0.t, $0.percent) }))
         }.filter { $0.1.count >= 1 }

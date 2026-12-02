@@ -237,7 +237,13 @@ options that were ruled out, so they aren't tried again.
   extra usage or budget, and a caption says what differs: extra usage is only what went past the
   limits, a budget is all usage, so never added up. There it's money used (Left or % would put a
   line on another scale than its neighbours'); the View menu's Used · Left and % · $ apply when the
-  account is picked on its own. Other accounts' extra usage stays in their own view.
+  account is picked on its own. Other accounts' extra usage stays in their own view. With the extra
+  usage in the limits chart (Together), the budgets follow it there, each as % of its own budget,
+  as the session and week lines are % of theirs (so any currency): a thin line in the extra usage's
+  neutral ink (both are money), named "… budget (% of $2,000)", the amount in the hover, and a
+  caption that a budget counts all usage. Not a $ chart of their own beside it: then the old and the
+  new money were in two places. Other accounts' names get a legend row of their own (a budget's
+  name doesn't fit beside four lines).
 - **A 5 h limit hit's tick is as tall as it was blocked** (2026-12-02), from 3% of the chart for a
   few minutes to 20% for a whole 5-hour session, so a long block stands out; the hover gives the
   time. History older than 60 days keeps one point per hour, so its hits are mostly "at least" (the
