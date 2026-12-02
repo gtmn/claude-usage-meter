@@ -294,6 +294,16 @@ let later = LastUsage.load(from: lastURL, now: at("2026-11-13 09:00"))
 check("leaves out the session once it has reset", later?.windows.map(\.key) == ["seven_day"] && later?.windows.first?.percent == 22)
 check("nothing once every limit has reset", LastUsage.load(from: lastURL, now: at("2026-11-20 09:00")) == nil)
 check("nothing without a file", LastUsage.load(from: lastURL.appendingPathExtension("missing")) == nil)
+// A session with extra usage sent without utilization and Fable only as a limits row: both kept.
+let sessionResponse = #"{"five_hour":{"utilization":20,"resets_at":"2026-11-12T22:00:00Z"},"extra_usage":{"is_enabled":true,"utilization":null,"used_credits":1250,"monthly_limit":5000,"currency":"USD","decimal_places":2},"limits":[{"kind":"weekly_scoped","percent":4,"resets_at":"2026-11-18T05:00:00Z","scope":{"model":{"display_name":"Fable"}}}]}"#
+LastUsage.save(Data(sessionResponse.utf8), capturedAt: at("2026-11-12 18:00"), to: lastURL)
+let savedSession = LastUsage.load(from: lastURL, now: at("2026-11-12 19:00"))
+check("saved numbers keep extra usage without utilization and Fable from its row",
+      savedSession?.windows.map(\.key) == ["extra_usage", "five_hour", "seven_day_fable"]
+      && savedSession?.window("seven_day_fable")?.percent == 4 && savedSession?.window("extra_usage")?.spend?.used.minor == 1250)
+let offResponse = sessionResponse.replacingOccurrences(of: #""is_enabled":true"#, with: #""is_enabled":false"#)
+LastUsage.save(Data(offResponse.utf8), capturedAt: at("2026-11-12 18:00"), to: lastURL)
+check("…and extra usage stays off when it was off", LastUsage.load(from: lastURL, now: at("2026-11-12 19:00"))?.window("extra_usage") == nil)
 try? FileManager.default.removeItem(at: lastURL)
 
 print(failures == 0 ? "history: all passed" : "history: \(failures) failed")

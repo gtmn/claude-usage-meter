@@ -739,10 +739,11 @@ public enum LastUsage {
 
     /// Exactly the fields `parseOAuth` reads, so nothing else from the response (balances,
     /// billing settings) ends up on disk.
-    private static let windowFields: Set<String> = ["utilization", "resets_at", "spend_limit_reached",
+    private static let windowFields: Set<String> = ["utilization", "resets_at", "spend_limit_reached", "is_enabled",
                                                     "used_credits", "monthly_limit", "currency", "decimal_places"]
     private static let spendFields: Set<String> = ["used", "limit", "severity"]
-    private static let limitFields: Set<String> = ["kind", "is_active", "group", "resets_at", "severity"]
+    /// `scope` and `percent`: a model's weekly limit sent only as a row (Fable) is read from them.
+    private static let limitFields: Set<String> = ["kind", "is_active", "group", "resets_at", "severity", "scope", "percent"]
 
     static func save(_ data: Data, capturedAt: Date, to url: URL) {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
@@ -750,7 +751,8 @@ public enum LastUsage {
             (o as? [String: Any])?.filter { fields.contains($0.key) }
         }
         var usage: [String: Any] = [:]
-        for (key, value) in root where (value as? [String: Any])?["utilization"] is NSNumber {
+        // Extra usage too when its utilization is null (read from its amounts, see `parseOAuth`).
+        for (key, value) in root where (value as? [String: Any])?["utilization"] is NSNumber || key == "extra_usage" {
             usage[key] = keep(value, windowFields)
         }
         usage["spend"] = keep(root["spend"], spendFields)
