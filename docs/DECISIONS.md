@@ -203,7 +203,11 @@ options that were ruled out, so they aren't tried again.
   Together draws it in the % chart as % of its monthly limit (each chart in one unit), without the $
   chart, so nothing shows twice; Separate is the default. Day and Week only: over eight weeks a
   monthly limit would need resets of its own marked. Its line is drawn from the money where recorded
-  (`utilization` is rounded up). Colour: no fourth hue stays apart from blue, magenta and Fable's
+  (`utilization` is rounded up), and only where some was used: extra usage is spent only once a
+  limit runs out, so for most of a month it's $0, and a line flat along 0% says nothing and covers
+  the session's. With none in the range it's left out and the legend says "Extra usage: none this
+  week"; otherwise it starts at the last 0% before the spending. Its own chart does the same with a
+  one-line "none this month ($50 limit)" instead of a chart at $0. Never named "Budget". Colour: no fourth hue stays apart from blue, magenta and Fable's
   ochre (checked with the dataviz skill's validator, ported to Python: aqua and magenta ΔE 1.6 with
   protan/deutan simulated, violet and blue 1.9, green is the "ok" colour and 4.6 from ochre, orange
   is the warning colour and 11.6 from magenta for normal vision, under the 15 floor). So the extra

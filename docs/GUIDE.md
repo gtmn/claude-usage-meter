@@ -49,8 +49,10 @@ the settings, how the app gets its data, installing, and the command-line reader
   three choices for it:
   - **Extra usage: In the limits chart** (Together) makes it an ochre line with a light fill in the
     5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
-    flat at 100% shows as money being spent. Day and Week only; Weeks leaves it out. **In a chart of
-    its own** (Separate, the default) keeps its own graph.
+    flat at 100% shows as money being spent. Day and Week only; Weeks leaves it out. The line starts
+    where the spending did; with none in the day or week shown, the legend says "Extra usage: none
+    this week" instead. **In a chart of its own** (Separate, the default) keeps its own graph; a day
+    or month with none says "Extra usage: none this month ($50 limit)" instead of a flat line at $0.
   - **Extra usage shows: Left of the limit** counts it down from the limit instead of up from $0
     (labels "$38 left · $12 used", the projection "≈ $0 left"); **Used** is the default. Day and
     Month (and the line in the limits chart); Per day and Months stay what was spent.

@@ -1260,6 +1260,12 @@ struct BudgetHistoryChart: View {
                                accessibility: "\(extra ? "Extra usage" : "Money spent") over the last \(page.count) \(units), with each reset marked",
                                others: lines, name: legendName)
                 }
+            } else if extra, others.isEmpty, !filled.isEmpty, filled.allSatisfy({ ($0.usedMinor ?? 0) == 0 }) {
+                // Extra usage is only spent once a limit runs out: a chart flat at $0 says nothing.
+                Text("Extra usage: none \(back > 0 ? (day ? "that day" : "that \(unit)") : day ? "today" : "this \(unit)")"
+                     + " (\(currency(spend.limit.amount, spend.limit.currency)) limit).")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if filled.count < 2 && overlays(mode: mode, start: start, end: end).allSatisfy({ $0.points.count < 2 }) {
                 EmptyHistory()
             } else if day {
@@ -1976,6 +1982,7 @@ struct LimitsHistoryChart: View {
         let resets = day ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
         let series = lineSeries(start: start, end: seriesEnd)
+        let hasExtra = series.contains { $0.0.key == "extra_usage" }
         // Times the 5 h session hit its limit (only when the plan has a 5 h limit).
         let hits = series.contains { $0.0.key == "five_hour" } ? history.limitHits(from: start, to: seriesEnd) : []
         let times = Array(Set(series.flatMap { $0.1.map(\.t) })).sorted()
@@ -1994,6 +2001,10 @@ struct LimitsHistoryChart: View {
                     }
                     Text(l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
+            }
+            if extra != nil, !series.contains(where: { $0.0.key == "extra_usage" }) {
+                Text("Extra usage: none " + (back > 0 ? (day ? "that day" : "that week") : day ? "today" : weekReset == nil ? "in 7 days" : "this week"))
+                    .font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1)
             }
         }
         if series.allSatisfy({ $0.1.count < 2 }) {
@@ -2030,7 +2041,7 @@ struct LimitsHistoryChart: View {
             .chartYScale(domain: 0...100)
             .chartXAxis { dayAxis(period: day ? "hours" : "weekly", start: start, end: end) }
             .chartYAxis { percentAxis() }
-            .chartPlotStyle { $0.padding(.trailing, extra != nil && !extraView.percent ? 62 : models.isEmpty && extra == nil ? 34 : 56) }   // room for the end labels
+            .chartPlotStyle { $0.padding(.trailing, hasExtra && !extraView.percent ? 62 : models.isEmpty && !hasExtra ? 34 : 56) }   // room for the end labels
             .modifier(HoverLayer(times: times, future: projection?.span, hovered: $hovered))
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)
@@ -2122,7 +2133,9 @@ struct LimitsHistoryChart: View {
         let left = extraView.left
         let limitText = extra?.spend.map { currency($0.limit.amount, $0.limit.currency) } ?? ""
         let extraLine = extra != nil
-            ? [Line(key: "extra_usage", name: (left ? "Extra left" : "Extra") + (extraView.percent ? " (month)" : " (\(limitText) = 100%)"),
+            // Shorter beside a model's line: four names don't fit in one legend row.
+            ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage") + (extraView.percent ? "" : " (\(limitText) = 100%)")
+                                                : (left ? "Extra usage left" : "Extra usage") + (extraView.percent ? " (month)" : " (\(limitText) = 100%)"),
                     short: left ? "Left" : "Extra", color: ChartInk.series3(scheme), area: true)] : []
         let lines = [
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor),
@@ -2141,11 +2154,12 @@ struct LimitsHistoryChart: View {
             let raw = (l.source ?? history).series(l.dataKey ?? l.key, from: start, to: end)
                 .filter { $0.estimated != true && ($0.t < end || end == now) }
             // Extra usage from the money where recorded (its % is rounded up), counted down for Left.
+            // Only where some was used: none in the range leaves the line out (the legend says so),
+            // and it starts at the last 0% before the spending, not flat along the bottom for days.
             if l.key == "extra_usage", let limit = extra?.spend?.limit, limit.minor > 0 {
-                return (l, ChartPoint.runs(raw.map { p in
-                    let used = p.usedMinor.map { Double($0) / Double(limit.minor) * 100 } ?? p.percent
-                    return (p.t, left ? max(100 - used, 0) : used)
-                }))
+                let used = raw.map { p in (t: p.t, value: p.usedMinor.map { Double($0) / Double(limit.minor) * 100 } ?? p.percent) }
+                guard let first = used.firstIndex(where: { $0.value > 0 }) else { return (l, []) }
+                return (l, ChartPoint.runs(used[max(first - 1, 0)...].map { ($0.t, left ? max(100 - $0.value, 0) : $0.value) }))
             }
             return (l, ChartPoint.runs(raw.map { ($0.t, $0.percent) }))
         }.filter { $0.1.count >= 1 }
