@@ -54,8 +54,9 @@ $APP --render-preview $S/popup-accounts.png accounts panel          # two made-u
 $APP --render-preview $S/popup-accounts-same.png accounts=same      # two of the same kind, sharing the charts
 $APP --render-preview $S/popup-accounts-picked.png accounts=same account=2   # one picked: Carry over
 $APP --render-preview $S/popup-accounts-carried.png accounts=same carried panel   # Separate in the settings
-$APP --render-preview $S/seat-together.png seat charts=together      # a seat's budget and session (also separate|budget|session)
-$APP --render-preview $S/seat-accounts.png seat accounts charts=together back=1   # a seat beside an earlier budget-only account
+$APP --render-preview $S/extra-together.png extra charts=together   # extra usage in the 5h/7d chart
+$APP --render-preview $S/extra-left.png extra shows=left unit=percent   # its own chart, counting down, in %
+$APP --render-preview $S/extra-accounts.png extra accounts back=1   # beside an earlier account's budget
 $APP --render-preview $S/popup-pro-max-fable.png fable
 $APP --render-preview $S/settings-pro-max.png settings extra
 $APP --render-preview $S/settings-enterprise.png settings enterprise amount
@@ -73,8 +74,10 @@ Renders never read or change your own settings: they use the arguments, in a thr
 Add `compact` for the Circle menu bar style, `dots` for Dots, `icon` for Gauge, `text` for Indicator off, `beside` for Projection on (`projected`: on, with Number off), `mono` or `alerts` for those palettes, `amount` for the budget's amount, `extra` for Pro/Max with extra usage (and its menu bar item), `only5h` or `only7d` for one limit in the menu bar, `fable` for a Fable weekly limit (and its line in the graph), `update` for a newer release offered (with `updatefailed`, a failed Homebrew update and its Copy command), `signedout` for saved numbers while signed out of Claude Code (the menu bar item faded; with `panel`, the Sign in… row), `panel` for the whole popup or `settings` for its settings alone, `nolabels`, `nopercent`, `nopace` or `noahead` to leave those out, `left` or `early` for the time left or early, `daily` for the per-day bars, `overview` for the Weeks or Months view, `day` for the Day view (Pro/Max, or with `enterprise` or `extra` the budget's), `full` for the session at its limit, `burst` for 58% twenty minutes into a session, `over` for a budget spending faster than it lasts, `runout` for the session projected to run out with the week on track, `stale` for old numbers (faded, grey, a red dot in Dots), `back=2` for two periods (days, or overview pages) back, `hover` to show the graph's tooltip (`hover=1.5` halfway along the projection), `light` for light mode, or `live` to render your
 own current numbers and recorded history instead (don't commit those).
 
-`extra charts=together` draws Pro/Max extra usage in the 5h/7d chart. `seat` renders a made-up seat (a monthly budget and a 5-hour session, with sessions and limit hits in
-earlier months); with `accounts` the other account is budget-only, with `accounts=same` a seat too.
+With `extra`, the View menu's extra usage choices: `charts=together` (or `separate`) for where it
+shows, `shows=left` (or `used`) for counting down from the limit, `unit=percent` (or `money`) for its
+amounts. With `accounts` the other account is budget-only, so its budget shares the $ chart with the
+extra usage (in last month: `back=1`).
 Renders without `panel`, `settings` or `scene` draw the View menu's label as plain text (ImageRenderer
 can't draw an AppKit menu).
 

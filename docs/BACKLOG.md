@@ -14,21 +14,14 @@
    there too).
 3. **Accounts (branch `claude/subscription-account-migration-4c2f42`, not merged or released).** Run it with `MenuBar/dev.sh` first: the first fetch writes `accounts.json` and splits the
    existing history where the plan kind changed (checked read-only on a real history, 2026-12-02).
-   Then check the switch note's two buttons, the View menu (accounts, Charts, Carry over into …),
-   Separate in the settings, the shared $ chart's Per day and Months views, and extra usage Together /
-   Separate with real data, including the real Menu (renders draw only its label). Renders:
-   `docs/DEVELOPMENT.md` (`accounts`, `accounts=same`, `account=N`, `carried`, `charts=…`). Next step
-   after that: merge (fast-forward) and release. Open:
-   - Seat code (Together / Separate / Budget / Session for a budget with a session, and its Month /
-     Per day / Months % views): nothing uses it since that account turned out to have extra usage, not
-     a budget (DECISIONS). Remove it, or keep it for "general" Enterprise seats if one turns out to send
-     a budget and a session.
-   - Extra usage: what's left ("$1,940 left" labels, or a Used / Left switch counting down), and
-     whether an earlier budget and a later account's extra usage share the $ chart (mocked up, not
-     decided).
+   Then check the switch note's two buttons, the View menu (accounts, the extra usage choices, Carry
+   over into …), Separate in the settings, the shared $ chart (an earlier budget beside the extra
+   usage) in Day, Month, Per day and Months, and extra usage Together / Separate, Used / Left and % / $
+   with real data, including the real Menu (renders draw only its label). Renders:
+   `docs/DEVELOPMENT.md` (`accounts`, `accounts=same`, `account=N`, `carried`, `charts=…`, `shows=…`,
+   `unit=…`). Next step after that: merge (fast-forward) and release. Open:
    - The session's $ cap is in the response: `five_hour` carries `limit_dollars`, `used_dollars` and
-     `remaining_dollars` (seen 2026-12-02; not read yet). One evening's readings put a full 5-hour
-     session at a three-figure amount of Claude Code use at list price.
+     `remaining_dollars` (seen 2026-12-02; not read yet).
 
 ## Ideas (not decided)
 
@@ -52,10 +45,12 @@
 
 ## Done
 
-- **Chart controls redesign** (2026-12-02, accounts branch): one row with `View: All · Together ▾`
-  and the range switch; accounts and layout independent (All + Together now shows other budgets in
-  %); a seat's charts get Day · Month · Per day · Months; 5 h hit ticks as tall as the block; Pro/Max
-  extra usage can show in the 5h/7d chart (Together). See DECISIONS (History and estimates).
+- **Chart controls redesign** (2026-12-02, accounts branch): one row with `View: All · Separate ▾`
+  and the range switch; 5 h hit ticks as tall as the block; extra usage in the 5h/7d chart
+  (Together) or its own, used or left, in % or $, with what's left in its labels; the signed-in
+  account's extra usage beside earlier budgets in one $ chart. The seat layouts built first (a
+  budget with a session) were removed once that account turned out to have extra usage. See
+  DECISIONS (History and estimates).
 
 - **"Sign in…" tried for real** (2026-11-25): Claude Code's refresh token ran out (`loginEnded:
   time_limit`), the dev build showed it signed out, Sign in… opened `claude auth login` in Terminal and new

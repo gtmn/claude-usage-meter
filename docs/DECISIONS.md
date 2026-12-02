@@ -173,8 +173,8 @@ options that were ruled out, so they aren't tried again.
   the old and the new account's spending side by side is the point. Budgets share a $ chart (in
   dollars, not %: $500 and $2,000 budgets give % of different limits), session and weekly limits
   a % chart (each line is % of its own limit). Never summed: two accounts' money isn't one budget.
-  Per day puts the accounts' bars side by side, not stacked, for the same reason. Pro/Max extra
-  usage stays its own chart: money on top of a plan isn't a budget. Budgets in different currencies
+  Per day puts the accounts' bars side by side, not stacked, for the same reason. Extra usage
+  joins the $ chart only as the signed-in account's (below), named as extra usage. Budgets in different currencies
   don't share a scale. In the $ chart the signed-in account is the usual blue and others ochre
   (validated for Fable's line; no Fable line in a $ chart); in the % chart colour already means
   week, session or Fable, so other accounts are thinner (1.25 pt) at 80% opacity, which keeps blue
@@ -182,54 +182,54 @@ options that were ruled out, so they aren't tried again.
   a projection here), get no end labels in the % chart (they landed on the signed-in account's),
   and are named by the legend and the hover. A long view spans every account's periods, each
   labelled from its own.
-- *Corrected the same day: the "seat" below was a misreading.* The account read as a budget with a
-  5-hour session has a session and extra usage (see "Extra usage sent without utilization"); no real
-  account with both a budget and a session has been seen, so nothing is a seat any more and the two
-  seat entries below describe code nothing uses.
-- **A seat's budget and session: Together, Separate, Budget or Session** (2026-12-02), every chart
-  in one unit. Together is one % chart: the budget as % of itself in the week's blue (there's no
-  week) beside the session, the slow limit beside the fast one as on Pro/Max. Separate (the default,
-  so the money and other accounts' budgets stay in view) is a $ chart and a session chart without
-  the budget line, so nothing shows twice. Not the session in the $ chart on a second axis: with $
-  on one side and % on the other, where lines cross means nothing. Its ranges: below.
-- **One controls row: `View: All · Together ▾` and one range switch** (2026-12-02). There were
-  three rows (account chips, the seat's layout, a range switch per chart), and the account and the
-  layout got in each other's way: All with Together left out an earlier budget-only account, whose
-  budget was only ever in the $ chart. Now the accounts and the layout are independent and always
-  combined: the layout applies to every budget account under All (Together draws other budgets as %
-  of their own, thinner and lighter like other accounts' % lines). One small Menu (accounts with
-  checkmarks, the seat's Charts, Carry over), its label saying what's shown, and the range switch
-  on the same row for every chart shown. Each chart keeps its ‹ › title and legend. Not one switch
-  where the ranges don't line up (Day · Week · Weeks beside Day · Month · Per day · Months: a Pro/Max
-  plan next to a budget, or Pro/Max extra usage): those charts keep a switch each. Pro/Max accounts
-  share a % chart of their own for the same reason, not the seats' one. With one account and no
-  seat there's no menu, and the chart looks as before. Carry over moved from a button beside a
-  picked account into the menu: it's rare, and the menu lists every account it's offered for.
-  Renders without a window (ImageRenderer) can't draw a Menu: they draw its label as text.
-- **A seat's ranges are the budget's: Day · Month · Per day · Months** (2026-12-02), in every
-  layout, not Day/Week (a seat has no week), so Separate's two charts follow one switch. Month is
-  the budget's period: the budget's % and the session over it, the session drawn from each hour's
-  highest point (a month of 10-minute points is too many to hover). Per day puts two bars side by
-  side, both in %: how much of the budget was used **by the end of that day**, not what that day
-  spent. A day's spending is a few % of a monthly budget, beside a session that reaches 100%: on
-  one scale those bars are slivers, and two scales in one chart is what was ruled out for the $
-  chart. The day's amount is in the hover. Months: Together labels what each month's budget
-  reached, with the 5 h hits as ticks. Session's Months shows the session's highest point per day
-  as thin bars: what a month "reached" is about 100% every time, and as a line the daily highs
-  zigzag down to 0% on every quiet day.
-- **Pro/Max extra usage in the 5h/7d chart: Together or Separate** (2026-12-02). Once the session
-  or the week is pinned at 100%, work goes on paid from extra usage, which only showed in its own $
-  chart. Together draws it in the % chart as % of its monthly limit (each chart in one unit, as the
-  seat's budget in Together), without the $ chart, so nothing shows twice; Separate is the default.
-  One saved choice with the seat's (its Budget and Session count as Separate). Day and Week only:
-  over eight weeks a monthly limit would need resets of its own marked. Only the account's own, as
-  before. Colour: no fourth hue stays apart from blue, magenta and Fable's ochre (checked with the
-  dataviz skill's validator, ported to Python: aqua and magenta ΔE 1.6 with protan/deutan
-  simulated, violet and blue 1.9, green is the "ok" colour and 4.6 from ochre, orange is the
-  warning colour and 11.6 from magenta for normal vision, under the 15 floor). So the extra line is
-  ochre told apart from Fable by a light fill under it (composite encoding), and named by the
-  legend, its end label and the hover. End labels within 12 points of each other are spread
+- **A seat's budget and session: ruled out, a misreading** (2026-12-02). An account read as a $
+  budget with a 5-hour session got its own layouts (Together, Separate, Budget or Session; Day ·
+  Month · Per day · Months in %, its session's daily highs as bars). It has a session and extra
+  usage (see "Extra usage sent without utilization"), and no account with both a budget and a
+  session has been seen, so the code was removed the same day. If one turns up: not the session in
+  the $ chart on a second axis (where $ and % lines cross means nothing).
+- **One controls row: `View: All · Separate ▾` and one range switch** (2026-12-02). There were
+  rows of account chips, a layout choice and a range switch per chart, which got in each other's
+  way. Now one small Menu (accounts with checkmarks, the extra usage choices, Carry over), its label
+  saying what's shown, and the range switch on the same row for every chart shown. Each chart keeps
+  its ‹ › title and legend. Not one switch where the ranges don't line up (Day · Week · Weeks beside
+  Day · Month · Per day · Months: a Pro/Max plan next to a budget, or extra usage under the 5h/7d
+  chart): those charts keep a switch each. With one account and no extra usage there's no menu, and
+  the chart looks as before. Carry over moved from a button beside a picked account into the menu:
+  it's rare, and the menu lists every account it's offered for. Renders without a window
+  (ImageRenderer) can't draw a Menu: they draw its label as text.
+- **Extra usage in the 5h/7d chart: Together or Separate** (2026-12-02). Once the session or the
+  week is pinned at 100%, work goes on paid from extra usage, which only showed in its own $ chart.
+  Together draws it in the % chart as % of its monthly limit (each chart in one unit), without the $
+  chart, so nothing shows twice; Separate is the default. Day and Week only: over eight weeks a
+  monthly limit would need resets of its own marked. Its line is drawn from the money where recorded
+  (`utilization` is rounded up). Colour: no fourth hue stays apart from blue, magenta and Fable's
+  ochre (checked with the dataviz skill's validator, ported to Python: aqua and magenta ΔE 1.6 with
+  protan/deutan simulated, violet and blue 1.9, green is the "ok" colour and 4.6 from ochre, orange
+  is the warning colour and 11.6 from magenta for normal vision, under the 15 floor). So the extra
+  line is ochre told apart from Fable by a light fill under it (composite encoding), and named by
+  the legend, its end label and the hover. End labels within 12 points of each other are spread
   apart (they piled up with three or four lines).
+- **Extra usage says what's left, and can count down** (2026-12-02). Extra usage has a known
+  monthly limit, so its labels give both ("$12 · $38 left", hover "used … · … left"): what's left is
+  what a user plans with, what's used is what's billed. A **Used · Left** choice in the View menu
+  turns the line around, counting down from the limit (its projection "≈ $X left"); not two lines in
+  one chart (used and left mirror each other, so the second adds nothing the labels don't say). Left
+  only where a line runs up through a period (Day, Month, the limits chart's line): Per day is what
+  each day spent, and Months' line would just be upside down. Not for budgets: their labels stay as
+  they were (the outlook line already says when a budget runs out).
+- **Extra usage in % or $, each place's own by default** (2026-12-02). In the limits chart it's in %
+  (the chart's unit) and on its own chart in $, unless the View menu says otherwise. In % on its own
+  chart the axis is 0–100% of the limit; in $ in the limits chart the line stays on the % scale (it
+  has to share it) and only its labels and hover are money, the legend saying "Extra ($50 = 100%)".
+  Per day stays in $: a day's spending is a sliver of a month's limit.
+- **The signed-in account's extra usage beside earlier budgets: one $ chart** (2026-12-02), when it
+  has a chart of its own and the budgets are in its currency: moving from a budget-only account to a
+  plan with extra usage, the money before and after is in one place. The legend names each line as
+  extra usage or budget, and a caption says what differs: extra usage is only what went past the
+  limits, a budget is all usage, so never added up. There it's money used (Left or % would put a
+  line on another scale than its neighbours'); the View menu's Used · Left and % · $ apply when the
+  account is picked on its own. Other accounts' extra usage stays in their own view.
 - **A 5 h limit hit's tick is as tall as it was blocked** (2026-12-02), from 3% of the chart for a
   few minutes to 20% for a whole 5-hour session, so a long block stands out; the hover gives the
   time. History older than 60 days keeps one point per hour, so its hits are mostly "at least" (the

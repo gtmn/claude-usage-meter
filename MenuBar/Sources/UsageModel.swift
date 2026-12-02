@@ -39,15 +39,6 @@ extension UsageSnapshot {
         ])
     }
 
-    /// A seat with a monthly $ budget and a 5 h session, no week (`seat`): the Enterprise sample plus
-    /// a session at 35%, resetting in 3 hours.
-    static var sampleSeat: UsageSnapshot {
-        let e = sampleEnterprise
-        return UsageSnapshot(source: e.source, capturedAt: e.capturedAt, windows: e.windows + [
-            UsageWindow(key: "five_hour", percent: 35, resetsAt: Date().addingTimeInterval(3 * 3600)),
-        ])
-    }
-
     /// Pro/Max with extra usage turned on: the sample plus a monthly $ limit (`--sample extra`).
     static var sampleWithExtra: UsageSnapshot {
         let spend = Spend(used: Money(minor: 1240, exponent: 2, currency: "USD"),
@@ -113,19 +104,6 @@ extension UsageHistory {
                 pts.append(HistoryPoint(t: t, key: w.key, percent: used / Double(spend.limit.minor) * 100,
                                         usedMinor: Int64(used.rounded())))
             }
-        }
-        // A seat's session over the budget period: a session from the first working moment, a
-        // busy one now and then running into the limit.
-        if let session = snap.window("five_hour"), snap.window("seven_day") == nil,
-           let w = snap.window("extra_usage"), let reset = w.resetsAt, let d = w.duration {
-            var level = 0.0, sessionEnd = Date.distantPast
-            for t in stride(from: reset.addingTimeInterval(-d), through: now, by: step) {
-                let r = working(t) ? wobble() : 0
-                if t.isAtOrAfter(sessionEnd) { level = 0; if r > 0 { sessionEnd = t.addingTimeInterval(5 * 3600) } }
-                level += r * 5.5
-                pts.append(HistoryPoint(t: t, key: "five_hour", percent: min(level, 100)))
-            }
-            pts.append(HistoryPoint(t: now, key: "five_hour", percent: session.percent))
         }
         if let week = snap.window("seven_day"), let weekReset = week.resetsAt {
             let start = now.addingTimeInterval(-7 * 86400)
@@ -212,26 +190,6 @@ extension UsageHistory {
                 let times = stride(from: start, to: end, by: 3600).map { $0 }
                 pts += rise(times, key: w.key, peak: share, runsOutAt: share == 100 ? 0.78 : nil,
                             limitMinor: spend.limit.minor)
-                // A seat: an afternoon session on each weekday (recorded hourly, 0% in between), a
-                // few of them running into the limit.
-                if snap.window("five_hour") != nil, snap.window("seven_day") == nil {
-                    let hitsIn = [1, 3, 5, 2, 0][i]
-                    let weekdays = stride(from: start, to: end, by: 86400).filter { (2...6).contains(cal.component(.weekday, from: $0)) }
-                    let every = max(weekdays.count / max(hitsIn, 1), 1)
-                    var tops: [Date: (top: Double, reset: Double)] = [:]
-                    for (k, day) in weekdays.enumerated() {
-                        // Limit hits block for 1 to 3 hours (the reset at 16:00, 17:00 or 18:00).
-                        tops[cal.startOfDay(for: day)] = k % every == 2 && k / every < hitsIn
-                            ? (100, Double(16 + (k / every + i) % 3)) : (Double(30 + (k * 37 + i * 11) % 55), 18)
-                    }
-                    for t in times {
-                        let hour = Double(cal.component(.hour, from: t)) + Double(cal.component(.minute, from: t)) / 60
-                        let (top, reset) = tops[cal.startOfDay(for: t)] ?? (0, 18)
-                        // 13:00 at 45% of the day's top, full from 15:00, held until the reset.
-                        let share = hour < 13 || hour >= reset ? 0 : hour < 14 ? 0.45 : hour < 15 ? 0.85 : 1
-                        pts.append(HistoryPoint(t: t, key: "five_hour", percent: top * share))
-                    }
-                }
             }
         }
         return pts

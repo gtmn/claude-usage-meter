@@ -248,40 +248,6 @@ extension UsageHistory {
         return days.sorted { $0.day < $1.day }
     }
 
-    /// The highest % of `key` in each of `days` (local day starts, oldest first), for a seat's Per day
-    /// and Months: the session's busiest point that day. Days with nothing recorded are left out.
-    public func dailyPeaks(_ key: String, days: [Date], calendar cal: Calendar = .current) -> [(day: Date, value: Double)] {
-        perDay(key, days: days, calendar: cal) { $0.map(\.percent).max() }
-    }
-
-    /// The last recorded % of `key` in each of `days`, before `end` (the period's reset): how much of
-    /// the budget was used by the end of that day. A day across the reset counts only its part before
-    /// it, so the last day of a period isn't the next period's first amount.
-    public func dailyLast(_ key: String, days: [Date], end: Date = .distantFuture,
-                          calendar cal: Calendar = .current) -> [(day: Date, value: Double)] {
-        perDay(key, days: days, end: end, calendar: cal) { $0.last?.percent }
-    }
-
-    /// One value per day from that day's recorded points (in time order), in one pass.
-    private func perDay(_ key: String, days: [Date], end: Date = .distantFuture, calendar cal: Calendar,
-                        _ value: ([HistoryPoint]) -> Double?) -> [(day: Date, value: Double)] {
-        guard let first = days.first, let lastDay = days.last,
-              let after = cal.date(byAdding: .day, value: 1, to: lastDay) else { return [] }
-        let pts = points.filter { $0.key == key && $0.estimated != true && $0.t.isAtOrAfter(first) && $0.t < after }
-            .sorted { $0.t < $1.t }
-        var out: [(day: Date, value: Double)] = []
-        var i = 0
-        for day in days {
-            let next = min(cal.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400), end)
-            while i < pts.count && pts[i].t < day { i += 1 }
-            var j = i
-            while j < pts.count && pts[j].t < next { j += 1 }
-            if let v = value(Array(pts[i..<j])) { out.append((day: day, value: v)) }
-            i = j
-        }
-        return out
-    }
-
     /// The days of `calendar` a period shows in Per day: those it covers for at least half the day.
     /// The budget resets at 00:00 UTC, so in Zurich a month runs from 01:00 on the 1st: 1 Dec
     /// 00:00–01:00 still belongs to November but shows in 1 Dec's bar, and each day is in one month.

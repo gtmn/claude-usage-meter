@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise|seat] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [charts=together|separate|budget|session] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [charts=together|separate] [shows=used|left] [unit=percent|money] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -63,7 +63,7 @@ enum PreviewRenderer {
             snap = (CommandLine.arguments.contains("seen") ? r.confirmingAssumedReset(seen: monthStart) : r)
                 .withPriorPace(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind))   // as the app does, for early projections
         } else {
-            snap = CommandLine.arguments.contains("seat") ? .sampleSeat : enterprise ? .sampleEnterprise
+            snap = enterprise ? .sampleEnterprise
                 : (CommandLine.arguments.contains("extra") ? UsageSnapshot.sampleWithExtra : UsageSnapshot.sample).withFableIf(CommandLine.arguments.contains("fable"))
         }
         // `update`: as if a newer release were out.
@@ -108,7 +108,7 @@ enum PreviewRenderer {
             .environment(\.previewChartScale, CommandLine.arguments.contains("overview") ? "overview" : CommandLine.arguments.contains("day") ? "day" : nil)
             .environment(\.previewBack, previewBackArg)
             .environment(\.previewAccount, CommandLine.arguments.first { $0.hasPrefix("account=") }.flatMap { Int($0.dropFirst(8)) })
-            .environment(\.previewSeatCharts, CommandLine.arguments.first { $0.hasPrefix("charts=") }.map { String($0.dropFirst(7)) })
+            .environment(\.previewExtraUsage, previewExtraArg)
             .environment(\.previewStaticMenu, true)
             .defaultAppStorage(previewStore)
         // AppKit colours (window background, label colours) follow the drawing appearance.
@@ -171,7 +171,7 @@ enum PreviewRenderer {
             .environment(\.previewChartScale, a.contains("overview") ? "overview" : a.contains("day") ? "day" : nil)
             .environment(\.previewBack, previewBackArg)
             .environment(\.previewAccount, CommandLine.arguments.first { $0.hasPrefix("account=") }.flatMap { Int($0.dropFirst(8)) })
-            .environment(\.previewSeatCharts, CommandLine.arguments.first { $0.hasPrefix("charts=") }.map { String($0.dropFirst(7)) })
+            .environment(\.previewExtraUsage, previewExtraArg)
             .defaultAppStorage(previewStore))
         host.frame.size = host.fittingSize
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -298,6 +298,15 @@ enum PreviewRenderer {
 /// `back=2`: the chart two periods (or overview pages) back.
 private var previewBackArg: Int? {
     CommandLine.arguments.first { $0.hasPrefix("back=") }.flatMap { Int($0.dropFirst(5)) }
+}
+
+/// `charts=together`, `shows=left`, `unit=percent`: how extra usage shows (the View menu's choices).
+private var previewExtraArg: PreviewExtraUsage? {
+    func arg(_ name: String) -> String? {
+        CommandLine.arguments.first { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) }
+    }
+    let p = PreviewExtraUsage(place: arg("charts"), shows: arg("shows"), unit: arg("unit"))
+    return p.place == nil && p.shows == nil && p.unit == nil ? nil : p
 }
 
 /// `hover` puts the preview's pointer at 40% of the recorded times; `hover=0.85` at 85%;

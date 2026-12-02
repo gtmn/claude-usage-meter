@@ -414,23 +414,4 @@ check("account log round trip", AccountLog.load(from: accURL) == log3)
 check("no log without a file", AccountLog.load(from: accURL.appendingPathExtension("missing")) == nil)
 try? FileManager.default.removeItem(at: accURL)
 
-// A seat's Per day: the session's highest point per day, the budget's share at each day's end.
-let seatDays = UsageHistory(points: [
-    HistoryPoint(t: at("2026-11-17 09:00"), key: "five_hour", percent: 40),
-    HistoryPoint(t: at("2026-11-17 13:00"), key: "five_hour", percent: 100),
-    HistoryPoint(t: at("2026-11-17 18:00"), key: "five_hour", percent: 0),
-    HistoryPoint(t: at("2026-11-19 10:00"), key: "five_hour", percent: 55),
-    HistoryPoint(t: at("2026-11-17 09:00"), key: "extra_usage", percent: 10, usedMinor: 100),
-    HistoryPoint(t: at("2026-11-17 20:00"), key: "extra_usage", percent: 12, usedMinor: 120),
-    HistoryPoint(t: at("2026-11-30 22:00"), key: "extra_usage", percent: 60, usedMinor: 600),
-    HistoryPoint(t: at("2026-12-01 00:10"), key: "extra_usage", percent: 1, usedMinor: 10),
-])
-let threeDays = [at("2026-11-17 00:00"), at("2026-11-18 00:00"), at("2026-11-19 00:00")]
-check("daily peaks: the day's highest, days without points left out",
-      seatDays.dailyPeaks("five_hour", days: threeDays, calendar: cal).map(\.value) == [100, 55])
-check("daily last: the share at the day's end",
-      seatDays.dailyLast("extra_usage", days: threeDays, calendar: cal).map(\.value) == [12])
-check("daily last: only the part of the day before the reset",
-      seatDays.dailyLast("extra_usage", days: [at("2026-11-30 00:00")], end: at("2026-11-30 23:00"), calendar: cal).map(\.value) == [60])
-
 exit(failures == 0 ? 0 : 1)

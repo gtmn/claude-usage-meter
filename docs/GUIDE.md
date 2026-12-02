@@ -44,12 +44,23 @@ the settings, how the app gets its data, installing, and the command-line reader
   00:00 UTC on the 1st confirms the date. A fall at any other time brings *(assumed)* back.
 - **Pro/Max with extra usage turned on:** the same $ amounts appear as an *Extra usage*
   row below the 5h and 7d limits, with its own graph under the 5h/7d one (recorded only:
-  Claude Code's logs can't tell which activity was paid extra). **Charts** in the View menu
-  switches to **Together**: the extra usage becomes an ochre line with a light fill in the 5h/7d
-  chart, in % of its monthly limit (hover for the amount, "$26 of $50"), so work that goes on
-  while the session or the week is flat at 100% shows as money being spent. Day and Week only;
-  Weeks leaves it out. **Separate** (the default) keeps its own graph. Tick **Extra usage beside it**
-  to add a `$` item next to the 5h/7d one in the menu bar, as `%` or the amount.
+  Claude Code's logs can't tell which activity was paid extra). Its labels say what's left of the
+  monthly limit too ("$12 · $38 left"; the hover "used $12.40 · $37.60 left"). The View menu has
+  three choices for it:
+  - **Extra usage: In the limits chart** (Together) makes it an ochre line with a light fill in the
+    5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
+    flat at 100% shows as money being spent. Day and Week only; Weeks leaves it out. **In a chart of
+    its own** (Separate, the default) keeps its own graph.
+  - **Extra usage shows: Left of the limit** counts it down from the limit instead of up from $0
+    (labels "$38 left · $12 used", the projection "≈ $0 left"); **Used** is the default. Day and
+    Month (and the line in the limits chart); Per day and Months stay what was spent.
+  - **Extra usage in: % of the limit or $**: its own graph is in $ and the line in the limits chart
+    in % unless you pick the other; in % the axis and labels are shares of the limit, in $ the line
+    in the limits chart is labelled in money ("Extra $12", legend "Extra ($50 = 100%)"). Per day stays
+    in $.
+
+  Tick **Extra usage beside it** to add a `$` item next to the 5h/7d one in the menu bar, as `%` or
+  the amount.
 - **History graph** in the popup, a line over time like a temperature curve:
   - on an Enterprise/Team seat, money spent across the budget period, with a dashed
     projection to the reset (and the budget line once the curve gets near it): **Month** (or
@@ -88,14 +99,18 @@ the settings, how the app gets its data, installing, and the command-line reader
     never added up: every account with a $ budget is in one $ chart (the signed-in account blue,
     others ochre, each with its own faint budget line; a bar each per day; a line each in Months),
     and every Pro/Max account in one % chart (others' lines thinner and lighter in the same
-    colours). The legend says which line is whose and the hover gives each account's number. An
+    colours). The signed-in account's extra usage (in a chart of its own) joins the $ chart beside
+    other accounts' budgets in its currency, its legend saying which line is extra usage and which a
+    budget: extra usage is only what went past the plan's limits, a budget is all usage, so they're
+    never added up. There it's always money used; Left and % apply to its graph on its own (pick the
+    account in the View menu). The legend says which line is whose and the hover gives each account's number. An
     account that isn't signed in shows as it was when last seen: no projection. A chart the
     signed-in account isn't in is named by the account that leads it ("last seen 1 Dec, 23:05").
     Budgets in another currency get their own charts. The numbers at the top and the menu bar are
     always the signed-in account's.
-  - **View** (above the charts, with more than one account or with extra usage): `View: All · Together ▾`
-    says what's shown. Its menu picks the accounts (**All**, or one account's charts alone), whether
-    extra usage shows in the 5h/7d chart (**Charts**, above), and **Carry over into …**, which joins an
+  - **View** (above the charts, with more than one account or with extra usage): `View: All · Separate ▾`
+    says what's shown (with **Left** when extra usage counts down). Its menu picks the accounts (**All**,
+    or one account's charts alone), how extra usage shows (above), and **Carry over into …**, which joins an
     account to the signed-in one later on, also after Keep separate. **Separate** in the settings
     (**Accounts**, shown once one is carried over) undoes it. Carrying over is only offered between
     accounts with the same kind of limit (two $ budgets, or two Pro/Max plans). The range switch on
@@ -104,7 +119,7 @@ the settings, how the app gets its data, installing, and the command-line reader
     beside a $ budget, or Pro/Max extra usage under the 5h/7d chart), each chart keeps its own switch.
   - on an Enterprise seat with a 5h session (and a model's weekly limit) instead of a budget, its $
     is extra usage, as on Pro/Max: spent only once the session or week runs out, shown after them as
-    **Extra usage**, with the same Together / Separate choice.
+    **Extra usage**, with the same choices.
 
   Claude's usage data only says "now", so the app records its own history from the first
   time it runs: one point per limit about every 10 minutes (and at every reset), in
