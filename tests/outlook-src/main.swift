@@ -46,10 +46,19 @@ print("enterprise, extra_usage only (fallback):")
 describe(parse(#"{"extra_usage":{"monthly_limit":200000,"used_credits":11688.0,"utilization":5.844,"currency":"USD","decimal_places":2}}"#))
 print("budget used up:")
 describe(parse(#"{"extra_usage":{"monthly_limit":50000,"used_credits":50000,"utilization":100,"currency":"USD","decimal_places":2,"spend_limit_reached":true},"spend":{"used":{"amount_minor":50000,"currency":"USD","exponent":2},"limit":{"amount_minor":50000,"currency":"USD","exponent":2},"severity":"critical"}}"#))
-print("enterprise seat with a 5h session, budget only in spend (no extra_usage object):")
+print("a session with extra usage sent only as spend (no extra_usage object):")
 describe(parse(#"{"five_hour":{"utilization":0,"resets_at":"2026-11-08T03:20:00Z"},"spend":{"used":{"amount_minor":31250,"currency":"USD","exponent":2},"limit":{"amount_minor":250000,"currency":"USD","exponent":2},"severity":"normal"},"limits":[{"kind":"session","group":"session","is_active":true,"resets_at":"2026-11-08T03:20:00Z","severity":"normal"},{"kind":"weekly_scoped","group":"weekly","is_active":false,"resets_at":"2026-11-12T05:00:00Z","severity":"normal"}]}"#))
 print("Pro/Max with extra usage on (windows stay, $ added to extra_usage):")
 describe(parse(#"{"five_hour":{"utilization":19,"resets_at":"2026-11-08T03:20:00Z"},"seven_day":{"utilization":48,"resets_at":"2026-11-12T05:00:00Z"},"extra_usage":{"monthly_limit":2000,"used_credits":350,"utilization":17.5,"currency":"EUR","decimal_places":2}}"#))
+print("session, extra usage with utilization null, Fable only as a limits row:")
+let premium = parse(#"{"five_hour":{"utilization":13.0,"utilization_precise":12.1,"resets_at":"2026-11-08T03:20:00Z"},"seven_day":null,"extra_usage":{"is_enabled":true,"monthly_limit":250000,"used_credits":0.0,"utilization":null,"currency":"USD","decimal_places":2,"spend_limit_reached":false},"limits":[{"kind":"session","group":"session","percent":13,"percent_precise":12.1,"is_active":true,"resets_at":"2026-11-08T03:20:00Z","severity":"normal","scope":null},{"kind":"weekly_scoped","group":"weekly","percent":4,"percent_precise":3.6,"is_active":false,"resets_at":"2026-11-12T05:00:00Z","severity":"normal","scope":{"model":{"id":null,"display_name":"Fable"},"surface":null}}]}"#)
+describe(premium)
+let fableFromRow = premium.window("seven_day_fable")
+print("  checks:", premium.window("extra_usage")?.spend?.limit.formatted ?? "no extra usage", "·",
+      fableFromRow.map { "Fable \(Int($0.percent))%, resets \($0.resetsAt.map { "\($0.timeIntervalSince1970)" } ?? "?")" } ?? "no Fable",
+      "· session", premium.window("five_hour").map { "\($0.percent)" } ?? "?")
+print("extra usage switched off:")
+describe(parse(#"{"five_hour":{"utilization":13.0,"resets_at":"2026-11-08T03:20:00Z"},"extra_usage":{"is_enabled":false,"monthly_limit":250000,"used_credits":0.0,"utilization":null,"currency":"USD","decimal_places":2}}"#))
 print("currencies:", [Money(minor: 123456789, exponent: 2, currency: "USD"), Money(minor: 5000, exponent: 2, currency: "CHF"), Money(minor: 1200, exponent: 0, currency: "JPY")].map(\.formatted).joined(separator: " | "))
 print("--- monthly budget projection (reset assumed 00:00 UTC on the 1st)")
 func budget(_ usedCents: Int, of limitCents: Int, at when: String, reached: Bool = false) {
@@ -142,4 +151,9 @@ check("too early to project: plain", colour(UsageWindow(key: "five_hour", percen
 check("no reset time: plain", colour(UsageWindow(key: "seven_day", percent: 48, resetsAt: nil), now), "plain")
 check("saved numbers: coloured at the pace up to their fetch time", colour(UsageWindow(key: "seven_day", percent: 40, resetsAt: wk),
     at("2026-11-09 05:00"), asOf: at("2026-11-07 05:00")), "orange")
+check("extra usage with utilization null: a window from its amounts", premium.window("extra_usage")?.spend?.limit.formatted, "$2,500.00")
+check("Fable from a weekly_scoped limits row", premium.window("seven_day_fable").map { "\(Int($0.percent))%" }, "4%")
+check("its severity under the same key", premium.severity["seven_day_fable"], "normal")
+check("the session's utilization, not the precise value", premium.window("five_hour").map { "\($0.percent)" }, "13.0")
+check("extra usage switched off: no window", parse(#"{"five_hour":{"utilization":13.0},"extra_usage":{"is_enabled":false,"monthly_limit":250000,"used_credits":0.0,"utilization":null,"currency":"USD","decimal_places":2}}"#).window("extra_usage")?.key, nil)
 if failures > 0 { exit(1) }

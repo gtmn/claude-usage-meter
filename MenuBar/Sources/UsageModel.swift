@@ -78,9 +78,10 @@ extension UsageSnapshot {
     /// True when the account has no session/week windows, so the $ budget is the only limit.
     var isBudgetOnly: Bool { window("five_hour") == nil && window("seven_day") == nil && window("extra_usage")?.spend != nil }
 
-    /// The $ window is the account's own budget (Enterprise/Team), not Pro/Max extra usage: budget
-    /// only, or a budget with a 5-hour session and no week.
-    var hasOwnBudget: Bool { window("seven_day") == nil && window("extra_usage")?.spend != nil }
+    /// The $ window is the account's own budget (Enterprise/Team, budget only), not extra usage on
+    /// top of a session or weekly limit (Pro/Max, or an Enterprise seat with limits), which is only
+    /// spent once a limit runs out.
+    var hasOwnBudget: Bool { isBudgetOnly }
 }
 
 extension UsageHistory {

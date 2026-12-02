@@ -156,11 +156,10 @@ options that were ruled out, so they aren't tried again.
   signed in when is a list of periods in `accounts.json`, not a field on every point: `history.json`
   keeps its format and size, and a point belongs to the period it falls in. Carrying an account over
   joins its periods to another account (a permanent move) and can be undone. History from before the
-  app tracked accounts is split where the kind of plan last changed (budget only, budget with a 5-hour
-  session, Pro/Max), counting the fetch at the time as the latest; without a change it's the current
-  account's, since a switch between two accounts of one kind can't be seen afterwards. A 5-hour session
-  with neither a budget nor a week counts as unknown there: its budget may just not have been read
-  (as before the app read `spend` alone).
+  app tracked accounts is split where the kind of plan last changed (budget only, or session and
+  weekly limits), counting the fetch at the time as the latest; without a change it's the current
+  account's, since a switch between two accounts of one kind can't be seen afterwards. Any session
+  or week makes it a limits plan, whatever $ comes with it (corrected below).
 - **Each account's charts on their own, signed-in account first** (2026-12-02). Other accounts show
   under their name as when last seen: their saved limits (keys, resets, budget size; no usage
   numbers, those are in the history) with the last recorded numbers, resets that passed moved on by
@@ -183,6 +182,10 @@ options that were ruled out, so they aren't tried again.
   a projection here), get no end labels in the % chart (they landed on the signed-in account's),
   and are named by the legend and the hover. A long view spans every account's periods, each
   labelled from its own.
+- *Corrected the same day: the "seat" below was a misreading.* The account read as a budget with a
+  5-hour session has a session and extra usage (see "Extra usage sent without utilization"); no real
+  account with both a budget and a session has been seen, so nothing is a seat any more and the two
+  seat entries below describe code nothing uses.
 - **A seat's budget and session: Together, Separate, Budget or Session** (2026-12-02), every chart
   in one unit. Together is one % chart: the budget as % of itself in the week's blue (there's no
   week) beside the session, the slow limit beside the fast one as on Pro/Max. Separate (the default,
@@ -236,9 +239,19 @@ options that were ruled out, so they aren't tried again.
   periods stay in `accounts.json`, a carry-over is one entry. Only offered between accounts with the
   same kind of limit: carried into an account of another kind, the history would be there but not
   drawn (a budget account's charts don't show a week).
-- **A budget sent only as `spend`** (2026-12-02): some Enterprise seats send `spend` and a 5-hour session
-  but no `extra_usage` object. The budget becomes the usual `extra_usage` window, so its history goes on
-  under the same key. Before, the app dropped it and showed only the session.
+- **Extra usage sent without utilization** (2026-12-02; first read as "a budget sent only as `spend`").
+  An Enterprise seat with a 5-hour session sends `extra_usage` with `is_enabled: true`, its
+  `monthly_limit` and `used_credits`, but `utilization: null`, which the app skipped (only objects with
+  a numeric utilization become windows). It's built from the amounts instead (share = used ÷ limit),
+  under the usual `extra_usage` key, and not while `is_enabled` is false. It's extra usage, not a
+  budget: billed only once the session (or week) runs out, so it stays at $0 while the session covers
+  the work. So a session or week with $ is a limits plan (`PlanKind.limits`; logs that said
+  `budgetSession` read as that), and only a budget alone is the account's own budget (title "Extra
+  usage", after the session, no "budget runs out" outlook). A model's weekly limit can come only as a
+  `limits` row (`kind: weekly_scoped`, `scope.model.display_name`: "Fable"): it becomes
+  `seven_day_fable`, as a top-level object would. The windows' `utilization` is kept, not
+  `utilization_precise` (`percent_precise` in the rows): the same 0–100 scale, rounded up (12.1 → 13),
+  and the rounded value is the one Claude reports.
 
 - **Unrecorded stretches are estimated from Claude Code's logs** (`~/.claude/projects/**/*.jsonl`, deduplicated
   by message id + requestId, priced at list prices), scaled to the real totals at both ends of a gap.

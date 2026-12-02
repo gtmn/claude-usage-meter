@@ -311,7 +311,7 @@ check("account: same IDs, same hash", AccountIdentity.parse(Data(claudeJSON.utf8
 check("account: none without oauthAccount", AccountIdentity.parse(Data(#"{"numStartups":3}"#.utf8)) == nil)
 let other = AccountIdentity(id: "bbbbbbbbbbbbbbbb", name: "Other Org")
 
-// A budget-only account until 23:05; then a 5 h session alone (its budget not read yet); then both.
+// A budget-only account until 23:05; then a 5 h session alone (its extra usage not read yet); then both.
 var pts: [HistoryPoint] = []
 var tt = at("2026-11-30 20:00")
 while tt < at("2026-12-01 23:06") { pts.append(HistoryPoint(t: tt, key: "extra_usage", percent: 40, usedMinor: 80000)); tt += 600 }
@@ -321,7 +321,7 @@ while tt < at("2026-12-02 02:00") {
   pts.append(HistoryPoint(t: tt, key: "five_hour", percent: 3)); pts.append(HistoryPoint(t: tt, key: "extra_usage", percent: 1, usedMinor: 400)); tt += 600
 }
 let switched = UsageHistory(points: pts)
-let log1 = AccountLog.starting(history: switched, account: me!, kind: .budgetSession, now: at("2026-12-02 02:00"))
+let log1 = AccountLog.starting(history: switched, account: me!, kind: .limits, now: at("2026-12-02 02:00"))
 check("split where the plan kind changed, at the first session point",
       log1.periods.map(\.account) == [AccountLog.earlier, me!.id] && log1.periods.last?.since == at("2026-12-01 23:49")
       && log1.periods.first?.kind == .budget)
@@ -331,12 +331,12 @@ check("earlier points are the earlier account's",
 
 // The first fetch of the new kind isn't recorded yet when the log starts: it counts as the latest.
 let notYet = UsageHistory(points: pts.filter { $0.t < at("2026-12-02 01:00") })
-let log1b = AccountLog.starting(history: notYet, account: me!, kind: .budgetSession, now: at("2026-12-02 01:00"))
+let log1b = AccountLog.starting(history: notYet, account: me!, kind: .limits, now: at("2026-12-02 01:00"))
 check("split before the new kind's first recorded point", log1b.periods.map(\.account) == [AccountLog.earlier, me!.id]
       && log1b.periods.last?.since == at("2026-12-01 23:49"))
 let onlyOld = UsageHistory(points: pts.filter { $0.t < at("2026-12-01 23:10") })
 check("…or at the fetch now, when nothing after the old kind was recorded",
-      AccountLog.starting(history: onlyOld, account: me!, kind: .budgetSession, now: at("2026-12-02 01:00")).periods.last?.since == at("2026-12-02 01:00"))
+      AccountLog.starting(history: onlyOld, account: me!, kind: .limits, now: at("2026-12-02 01:00")).periods.last?.since == at("2026-12-02 01:00"))
 
 // Pro/Max all along, a model's weekly limit appearing later: the same account, no split.
 var pro: [HistoryPoint] = []
@@ -400,6 +400,13 @@ check("a weekly reset that passed moves on by whole weeks", wkSnap?.window("seve
 let oldFile = Data(#"{"periods":[{"account":"a","since":1790000000}],"carriedOver":{}}"#.utf8)
 let accDec = JSONDecoder(); accDec.dateDecodingStrategy = .secondsSince1970
 check("reads a log written before limits and notes", (try? accDec.decode(AccountLog.self, from: oldFile))?.periods.count == 1)
+
+let oldKind = Data(#"{"periods":[{"account":"a","since":1790000000,"kind":"budgetSession"}],"carriedOver":{}}"#.utf8)
+check("a log saying budgetSession (a session with extra usage) reads as a limits plan",
+      (try? accDec.decode(AccountLog.self, from: oldKind))?.periods.first?.kind == .limits)
+check("a session with extra usage is a limits plan, a budget alone a budget",
+      PlanKind.of(keys: ["five_hour", "extra_usage"], hasSpend: true) == .limits && PlanKind.of(keys: ["extra_usage"], hasSpend: true) == .budget
+      && PlanKind.of(keys: ["five_hour"], hasSpend: false) == .limits)
 
 let accURL = FileManager.default.temporaryDirectory.appendingPathComponent("usage-meter-test-accounts-\(getpid()).json")
 try! log3.save(to: accURL)

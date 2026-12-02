@@ -44,18 +44,25 @@ public struct AccountIdentity: Codable, Equatable, Sendable {
 public enum PlanKind: String, Codable, Sendable {
     /// A $ budget only (Enterprise/Team seats billed by usage).
     case budget
-    /// A $ budget and a 5-hour session, no weekly limit (some Enterprise seats).
-    case budgetSession
-    /// Session and weekly limits (Pro/Max), with or without extra usage.
+    /// A session (and usually weekly) limit: Pro/Max, or an Enterprise seat with them, with or
+    /// without extra usage (money spent only once a limit runs out, never a budget).
     case limits
 
-    /// From the windows present at one moment.
+    /// From the windows present at one moment: any session or week is a limits plan, whatever $
+    /// comes with it.
     static func of(keys: Set<String>, hasSpend: Bool) -> PlanKind? {
-        if keys.contains(where: { $0.hasPrefix("seven_day") }) { return .limits }
-        // A session without a budget or a week can't be told apart: Pro/Max always has a week,
-        // and a budget account's spend may have been missed (as before the app read `spend` alone).
-        if keys.contains("five_hour") { return hasSpend ? .budgetSession : nil }
+        if keys.contains("five_hour") || keys.contains(where: { $0.hasPrefix("seven_day") }) { return .limits }
         return hasSpend ? .budget : nil
+    }
+
+    /// `accounts.json` written before 2026-12-02 may say "budgetSession": a session with extra usage
+    /// read as a budget, which is a limits plan.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        guard let kind = PlanKind(rawValue: raw) ?? (raw == "budgetSession" ? .limits : nil) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown plan kind \(raw)"))
+        }
+        self = kind
     }
 }
 

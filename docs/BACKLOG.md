@@ -15,15 +15,20 @@
 3. **Accounts (branch `claude/subscription-account-migration-4c2f42`, not merged or released).** Run it with `MenuBar/dev.sh` first: the first fetch writes `accounts.json` and splits the
    existing history where the plan kind changed (checked read-only on a real history, 2026-12-02).
    Then check the switch note's two buttons, the View menu (accounts, Charts, Carry over into …),
-   Separate in the settings, the shared $ chart's Per day and Months views, and a seat's Month, Per day
-   and Months in each layout with real data, including the real Menu (renders draw only its label).
-   Renders: `docs/DEVELOPMENT.md` (`seat`, `accounts`, `accounts=same`, `account=N`, `carried`,
-   `charts=…`). Next step after that: merge (fast-forward) and release. Open:
-   - The menu bar on a seat with a budget and a 5-hour session: its settings still say "Extra usage" for
-     the seat's own budget (`extraUsage` is kept as it was, so the budget doesn't drop out of the menu bar).
-   - Grey log estimates only fill gaps for budget-only accounts, not for a budget with a 5-hour session.
-   - A session-limit cap per $ isn't known: one evening's readings put a full 5-hour session at about
-     a three-figure amount of Claude Code use at list price (not in the app).
+   Separate in the settings, the shared $ chart's Per day and Months views, and extra usage Together /
+   Separate with real data, including the real Menu (renders draw only its label). Renders:
+   `docs/DEVELOPMENT.md` (`accounts`, `accounts=same`, `account=N`, `carried`, `charts=…`). Next step
+   after that: merge (fast-forward) and release. Open:
+   - Seat code (Together / Separate / Budget / Session for a budget with a session, and its Month /
+     Per day / Months % views): nothing uses it since that account turned out to have extra usage, not
+     a budget (DECISIONS). Remove it, or keep it for "general" Enterprise seats if one turns out to send
+     a budget and a session.
+   - Extra usage: what's left ("$1,940 left" labels, or a Used / Left switch counting down), and
+     whether an earlier budget and a later account's extra usage share the $ chart (mocked up, not
+     decided).
+   - The session's $ cap is in the response: `five_hour` carries `limit_dollars`, `used_dollars` and
+     `remaining_dollars` (seen 2026-12-02; not read yet). One evening's readings put a full 5-hour
+     session at a three-figure amount of Claude Code use at list price.
 
 ## Ideas (not decided)
 

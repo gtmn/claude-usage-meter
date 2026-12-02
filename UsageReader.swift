@@ -589,9 +589,11 @@ public final class UsageReader {
             windows.append(UsageWindow(key: key, percent: util,
                                        resetsAt: (obj["resets_at"] as? String).flatMap(parseISO)))
         }
-        // Some Enterprise seats send the budget only as `spend` (with a 5 h session and no
-        // `extra_usage` object): it becomes the same "extra_usage" window, so its history goes on.
-        if !windows.contains(where: { $0.key == "extra_usage" }), let spend = parseSpend(root) {
+        // Extra usage on a plan with a session can come with `utilization: null` (the $ amounts
+        // only, in `extra_usage` or `spend`): it becomes the same "extra_usage" window, its share
+        // worked out from the amounts, so its history goes on. Not while it's switched off.
+        let extraOff = (root["extra_usage"] as? [String: Any])?["is_enabled"] as? Bool == false
+        if !windows.contains(where: { $0.key == "extra_usage" }), !extraOff, let spend = parseSpend(root) {
             let pct = Double(spend.used.minor) / Double(spend.limit.minor) * 100
             windows.append(UsageWindow(key: "extra_usage", percent: pct, resetsAt: nil))
         }
@@ -608,6 +610,13 @@ public final class UsageReader {
             windows[i] = UsageWindow(key: w.key, percent: w.percent, resetsAt: real ?? Spend.assumedReset(after: now),
                                      spend: s, resetIsAssumed: real == nil)
         }
+        // A model's own weekly limit sent only as a `limits` row ("weekly_scoped" with a model scope,
+        // e.g. Fable): the same "seven_day_<model>" window a top-level object would give.
+        for limit in root["limits"] as? [[String: Any]] ?? [] {
+            guard let key = Self.scopedKey(limit), !windows.contains(where: { $0.key == key }),
+                  let pct = (limit["percent"] as? NSNumber)?.doubleValue else { continue }
+            windows.append(UsageWindow(key: key, percent: pct, resetsAt: (limit["resets_at"] as? String).flatMap(parseISO)))
+        }
         guard !windows.isEmpty else {
             throw UsageError.badResponse("no utilization fields (keys: \(root.keys.sorted()))")
         }
@@ -619,11 +628,20 @@ public final class UsageReader {
         let kindToKey = ["session": "five_hour", "weekly_all": "seven_day", "spend": "extra_usage"]
         for limit in root["limits"] as? [[String: Any]] ?? [] {
             if let kind = limit["kind"] as? String, let sev = limit["severity"] as? String {
-                let key = kindToKey[kind] ?? (kind.hasPrefix("weekly_") ? "seven_day_" + kind.dropFirst("weekly_".count) : kind)
+                let key = Self.scopedKey(limit) ?? kindToKey[kind]
+                    ?? (kind.hasPrefix("weekly_") ? "seven_day_" + kind.dropFirst("weekly_".count) : kind)
                 snap.severity[key] = sev
             }
         }
         return snap
+    }
+
+    /// "seven_day_fable" for a `limits` row of kind "weekly_scoped" scoped to a model ("Fable").
+    static func scopedKey(_ limit: [String: Any]) -> String? {
+        guard limit["kind"] as? String == "weekly_scoped",
+              let model = ((limit["scope"] as? [String: Any])?["model"] as? [String: Any])?["display_name"] as? String,
+              !model.isEmpty else { return nil }
+        return "seven_day_" + model.lowercased().replacingOccurrences(of: " ", with: "_")
     }
 
     /// Reads `spend.used` / `spend.limit` ({amount_minor, currency, exponent}); falls back to
