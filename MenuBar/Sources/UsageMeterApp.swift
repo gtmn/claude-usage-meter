@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [charts=together|separate] [shows=used|left] [unit=percent|money] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -18,6 +18,7 @@ struct UsageMeterApp: App {
             PreviewRenderer.run(output: args[i + 1], live: args.contains("live"), offline: args.contains("offline"),
                                 enterprise: args.contains("enterprise"))
         }
+        MenuBarImage.ExtraShow.migrate(.standard)
     }
 
     var body: some Scene {
@@ -141,7 +142,8 @@ enum PreviewRenderer {
             Key.palette: a.contains("mono") ? "mono" : a.contains("alerts") ? "alerts" : "colour",
             Key.budgetAs: a.contains("amount") ? "amount" : "percent",
             "budgetChartMode": a.contains("daily") ? "daily" : a.contains("day") ? "day" : "total",
-            Key.extra: a.contains("extra"),
+            MenuBarImage.ExtraShow.key: a.first { $0.hasPrefix("extrashow=") }.map { String($0.dropFirst(10)) } ?? (a.contains("extra") ? "always" : "off"),
+            MenuBarImage.ExtraShow.countsKey: a.contains("extracounts=left") ? "left" : "used",
             UsagePanel.settingsShownKey: a.contains("panel") || a.contains("scene"),   // the whole popup shows its settings open
             Updater.enabledKey: a.contains("update"),
             Key.limits: a.contains("only5h") ? "session" : a.contains("only7d") ? "week" : "both",
@@ -263,12 +265,13 @@ enum PreviewRenderer {
                                            aheadAs: args.contains("left") ? .left : args.contains("early") ? .early : .points,
                                            palette: args.contains("mono") ? .mono : args.contains("alerts") ? .alerts : .colour,
                                            budgetAs: args.contains("amount") ? .amount : .percent,
-                                           extra: args.contains("extra"),
+                                           extra: MenuBarImage.ExtraShow(saved: args.first { $0.hasPrefix("extrashow=") }.map { String($0.dropFirst(10)) }
+                                               ?? (args.contains("extra") ? "always" : "off")).shows(model.snapshot?.extraUsage),
                                            limits: args.contains("only5h") ? .session : args.contains("only7d") ? .week : .both,
                                            projection: args.contains("projected") || args.contains("beside") ? .on : .off,
                                            stale: args.contains("stale") || model.signedOut)
         guard let item = MenuBarImage.item(style: args.contains("compact") ? .compact : args.contains("dots") ? .dots : args.contains("text") ? .text : args.contains("icon") ? .icon : .bars, rows: model.menuBarRows(),
-                                           rings: model.compactRings(), extra: model.extraRow(), options: options)
+                                           rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left")), options: options)
         else { return nil }
         return item   // `stale` (and `signedout`): old numbers, as in the menu bar
     }

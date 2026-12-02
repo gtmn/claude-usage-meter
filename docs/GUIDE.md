@@ -61,8 +61,8 @@ the settings, how the app gets its data, installing, and the command-line reader
     in the limits chart is labelled in money ("Extra $12", legend "Extra ($50 = 100%)"). Per day stays
     in $.
 
-  Tick **Extra usage beside it** to add a `$` item next to the 5h/7d one in the menu bar, as `%` or
-  the amount.
+  In the menu bar it gets a `$` item of its own next to the 5h/7d one (see [Settings](#settings)):
+  by default only once this month's extra usage is above $0.
 - **History graph** in the popup, a line over time like a temperature curve:
   - on an Enterprise/Team seat, money spent across the budget period, with a dashed
     projection to the reset (and the budget line once the curve gets near it): **Month** (or
@@ -187,14 +187,20 @@ Hover over a control to see what it does.
 - **Projection**: off or on: where each limit is heading at its reset (`→35%`, `→140%` when it runs
   out first), after the number, or on a second line beside a single bar or ring. With **Number** off
   it takes the number's place, and the number shows until there's a projection (early in a window, or at 100%).
-- **Extra usage** (Pro/Max with extra usage turned on): a `$` item beside the limits, as `%` or amount.
+- **Extra usage** (with extra usage turned on): a `$` item beside the limits. **When used** (the
+  default) shows it from the first cent spent this month until the monthly reset: it stays at $0 until a
+  limit runs out, and a `$ 0%` item would only take room. **Always** shows it at $0 too; **Off** never.
+  - **Extra as**: `%` of its monthly limit or the amount (`$60`).
+  - **Extra counts**: **Used** (`$60`, `2%`) or **Left** of the monthly limit (`$37 left`,
+    `98% left`, the projection `→$10 left`). With Left the bar or ring fills with what's left, like a
+    battery; its colour still follows what's used (red once the limit is reached).
 - **When ahead**: off, or how far ahead once a limit is 15+ points ahead of pace.
 - **Labels** and **Pace tick** (only for Bars and Circle, which have a bar or ring to put it on). On a $ budget there's no Labels setting and no `$` label: one bar
   needs no label, and the amount (`$306`) has its own `$`.
 
 | Pro / Max | Enterprise / Team |
 |---|---|
-| <img src="screenshots/settings-pro-max.png" width="356" alt="Menu bar item settings, one per row: Indicator Bars, Circle, Dots, Gauge or Off; Colours Colour, Alerts or Mono; Limits Both, 5h or 7d; Number % or Off; Projection Off or On; Extra usage Off, % or Amount; When ahead Off, +N, time left or early; checkboxes Labels and Pace tick"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
+| <img src="screenshots/settings-pro-max.png" width="356" alt="Menu bar item settings, one per row: Indicator Bars, Circle, Dots, Gauge or Off; Colours Colour, Alerts or Mono; Limits Both, 5h or 7d; Number % or Off; Projection Off or On; Extra usage Off, When used or Always, then Extra as % or Amount and Extra counts Used or Left; When ahead Off, +N, time left or early; checkboxes Labels and Pace tick"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
 
 **Updates.** With **Check for updates** on, a newer version shows under the popup's title, with
 what's new and an **Update** button that installs it the way your copy came. A Homebrew copy

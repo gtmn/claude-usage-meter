@@ -222,6 +222,12 @@ public struct UsageWindow: Equatable {
         return projectedPercentAtReset(now: at)
     }
 
+    /// Where usage lands at the reset as the menu bar shows it (rounded to 5%), or nil as for
+    /// `menuBarProjection`: for extra usage counted down ("→70% left").
+    public func menuBarProjectedShare(now: Date = Date(), asOf: Date? = nil) -> Double? {
+        projectionEnd(now: now, asOf: asOf).map(projectedShownPercent)
+    }
+
     /// Rounded to 5%, never below the % used.
     private func projectedShownPercent(_ end: Double) -> Double { max((end / 5).rounded() * 5, percent.rounded()) }
 

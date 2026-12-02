@@ -13,7 +13,8 @@ struct MenuBarLabel: View {
     @AppStorage(MenuBarImage.Options.Key.aheadAs) private var aheadAs = MenuBarImage.AheadAs.points.rawValue
     @AppStorage(MenuBarImage.Options.Key.palette) private var palette = MenuBarImage.Palette.colour.rawValue
     @AppStorage(MenuBarImage.Options.Key.budgetAs) private var budgetAs = MenuBarImage.BudgetAs.percent.rawValue
-    @AppStorage(MenuBarImage.Options.Key.extra) private var showExtra = false
+    @AppStorage(MenuBarImage.ExtraShow.key) private var extraShow = MenuBarImage.ExtraShow.used.rawValue
+    @AppStorage(MenuBarImage.ExtraShow.countsKey) private var extraCounts = "used"
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -22,13 +23,14 @@ struct MenuBarLabel: View {
         let options = MenuBarImage.Options(labels: showLabels && model.snapshot?.isBudgetOnly != true, percent: showPercent, pace: showPace,
                                            ahead: showAhead, aheadAs: MenuBarImage.AheadAs(saved: aheadAs),
                                            palette: MenuBarImage.Palette(saved: palette),
-                                           budgetAs: MenuBarImage.BudgetAs(saved: budgetAs), extra: showExtra,
+                                           budgetAs: MenuBarImage.BudgetAs(saved: budgetAs),
+                                           extra: MenuBarImage.ExtraShow(saved: extraShow).shows(model.snapshot?.extraUsage),
                                            limits: MenuBarImage.Limits(saved: limits),
                                            projection: MenuBarImage.Projection(saved: projection),
                                            stale: model.isStale())
         Group {
             if let image = MenuBarImage.item(style: MenuBarImage.Style(saved: style), rows: model.menuBarRows(),
-                                             rings: model.compactRings(), extra: model.extraRow(), options: options) {
+                                             rings: model.compactRings(), extra: model.extraRow(left: extraCounts == "left"), options: options) {
                 // Old numbers (signed out, or no fetch working) are faded inside `item`.
                 Image(nsImage: image)
             } else {
@@ -51,7 +53,8 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.Options.Key.aheadAs) private var aheadAs = MenuBarImage.AheadAs.points.rawValue
     @AppStorage(MenuBarImage.Options.Key.palette) private var palette = MenuBarImage.Palette.colour.rawValue
     @AppStorage(MenuBarImage.Options.Key.budgetAs) private var budgetAs = MenuBarImage.BudgetAs.percent.rawValue
-    @AppStorage(MenuBarImage.Options.Key.extra) private var showExtra = false
+    @AppStorage(MenuBarImage.ExtraShow.key) private var extraShow = MenuBarImage.ExtraShow.used.rawValue
+    @AppStorage(MenuBarImage.ExtraShow.countsKey) private var extraCounts = "used"
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -107,11 +110,21 @@ struct MenuBarSettings: View {
                            disabled: style.needsText && !showPercent ? ["off": "Nothing would show in the menu bar: turn on Number first"] : [:])
             }
             if snapshot?.extraUsage != nil {
-                row("Extra usage", help: "Your extra usage as its own $ item next to the 5h and 7d one: as the share of its "
-                    + "limit used (25%) or the money spent so far ($12).") {
-                    ModeSwitch(mode: Binding(get: { showExtra ? MenuBarImage.BudgetAs(saved: budgetAs).rawValue : "off" },
-                                             set: { showExtra = $0 != "off"; if $0 != "off" { budgetAs = $0 } }),
-                               options: [("off", "Off")] + MenuBarImage.BudgetAs.allCases.map { ($0.rawValue, $0.name) })
+                row("Extra usage", help: "Your extra usage as its own $ item next to the 5h and 7d one. When used: from "
+                    + "the first cent this month until the monthly reset (it stays at $0 until a limit runs out). Always: also at $0.") {
+                    ModeSwitch(mode: Binding(get: { MenuBarImage.ExtraShow(saved: extraShow).rawValue }, set: { extraShow = $0 }),
+                               options: MenuBarImage.ExtraShow.allCases.map { ($0.rawValue, $0.name) })
+                }
+                if MenuBarImage.ExtraShow(saved: extraShow) != .off {
+                    row("Extra as", help: "The share of its monthly limit (25%) or the money ($12).") {
+                        ModeSwitch(mode: Binding(get: { MenuBarImage.BudgetAs(saved: budgetAs).rawValue }, set: { budgetAs = $0 }),
+                                   options: MenuBarImage.BudgetAs.allCases.map { ($0.rawValue, $0.name) })
+                    }
+                    row("Extra counts", help: "Used: what's been spent ($60, 2%). Left: what's left of the monthly "
+                        + "limit ($37 left, 98% left), the bar filling with what's left; its colour still follows what's used.") {
+                        ModeSwitch(mode: Binding(get: { extraCounts == "left" ? "left" : "used" }, set: { extraCounts = $0 }),
+                                   options: [("used", "Used"), ("left", "Left")])
+                    }
                 }
             }
             row("When ahead", help: "Once a limit is 15+ points ahead of pace (orange). +N: percentage points ahead of pace "

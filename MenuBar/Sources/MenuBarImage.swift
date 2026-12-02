@@ -27,7 +27,7 @@ import AppKit
 enum MenuBarImage {
     struct Row {
         let label: String
-        let percent: Double
+        var percent: Double
         /// Where usage would be by now if spread evenly (the pace marker), when known.
         var expected: Double? = nil
         /// Its colour: from where it lands at the reset, red once reached (`UsageWindow.colour`).
@@ -48,11 +48,16 @@ enum MenuBarImage {
         /// when there's a projection (see UsageWindow.menuBarProjection).
         var projectedPercent: String? = nil
         var projectedAmount: String? = nil
+        /// Extra usage counted down from its limit (Left): `percent`, `expected`, the amount and the
+        /// projections are what's left ("98% left", "$37 left", "→70% left"); the fill shows what's
+        /// left, like a battery, and the colour still follows what's used.
+        var countsDown = false
 
         /// One limit's row: everything its colour and text need. Shared by the menu bar and the
         /// popup's bars, so both always show the same colour. `asOf`: when saved numbers were
         /// fetched, so the projection runs at the pace up to then, as the popup's outlook does.
-        init(_ w: UsageWindow, label: String, now: Date, asOf: Date? = nil) {
+        /// `left`: a $ limit counted down from its limit.
+        init(_ w: UsageWindow, label: String, now: Date, asOf: Date? = nil, left: Bool = false) {
             self.label = label
             percent = w.percent
             expected = w.expectedPercent(now: now)
@@ -62,6 +67,16 @@ enum MenuBarImage {
             amount = w.spend?.used.wholeUnits
             projectedPercent = w.menuBarProjection(now: now, asOf: asOf)
             projectedAmount = w.spend == nil ? nil : w.menuBarProjection(now: now, asOf: asOf, amount: true)
+            if left, let spend = w.spend {
+                countsDown = true
+                percent = max(100 - w.percent, 0)
+                expected = expected.map { 100 - $0 }
+                amount = Money(minor: max(spend.limit.minor - spend.used.minor, 0), exponent: spend.limit.exponent,
+                               currency: spend.limit.currency).wholeUnits + " left"
+                let shown = w.menuBarProjectedShare(now: now, asOf: asOf).map { max(100 - $0, 0) }
+                projectedPercent = shown.map { String(format: "→%.0f%% left", $0) }
+                projectedAmount = shown.map { "→" + spend.approx(percent: $0, grouping: false) + " left" }
+            }
             if !(w.percent < 99.5) {
                 resetsInWhenFull = w.resetsAt.map { max($0.timeIntervalSince(now), 0) }
             } else if let hit = w.projectedLimitAt(now: now) {
@@ -73,7 +88,8 @@ enum MenuBarImage {
         /// Points ahead of the pace marker, when the pace can be judged.
         var lead: Int? {
             guard !tooEarly, let expected else { return nil }
-            return PaceLead.points(used: percent, expected: expected)
+            return countsDown ? PaceLead.points(used: 100 - percent, expected: 100 - expected)
+                              : PaceLead.points(used: percent, expected: expected)
         }
     }
 
@@ -123,6 +139,25 @@ enum MenuBarImage {
         init(saved: String) { self = BudgetAs(rawValue: saved) ?? .percent }
     }
 
+    /// Extra usage in the menu bar: Off, When used (from the first cent this month until the
+    /// monthly reset; it's $0 until a limit runs out) or Always.
+    enum ExtraShow: String, CaseIterable {
+        case off, used, always
+        static let key = "menuBarExtraShow", countsKey = "menuBarExtraCounts"
+        var name: String { self == .off ? "Off" : self == .used ? "When used" : "Always" }
+        init(saved: String) { self = ExtraShow(rawValue: saved) ?? .used }
+        func shows(_ w: UsageWindow?) -> Bool {
+            guard let w else { return false }
+            return self == .always || (self == .used && (w.spend?.used.minor ?? 0) > 0)
+        }
+        /// Before 0.2 it was on or off (`menuBarShowExtra`): on becomes Always, a chosen Off stays
+        /// Off, and never set gets When used.
+        static func migrate(_ d: UserDefaults) {
+            guard d.object(forKey: key) == nil, let old = d.object(forKey: Options.Key.extra) as? Bool else { return }
+            d.set(old ? ExtraShow.always.rawValue : ExtraShow.off.rawValue, forKey: key)
+        }
+    }
+
     /// Pro/Max: which limits the menu bar shows (the popup and graph always show all of them).
     /// A chosen limit the account doesn't have falls back to what it has.
     enum Limits: String, CaseIterable {
@@ -150,7 +185,7 @@ enum MenuBarImage {
         var aheadAs = AheadAs.points
         var palette = Palette.colour
         var budgetAs = BudgetAs.percent
-        /// Pro/Max: the extra usage as its own $ item beside the 5h/7d one.
+        /// Pro/Max: the extra usage as its own $ item beside the 5h/7d one (now: ExtraShow says when).
         var extra = false
         var limits = Limits.both
         var projection = Projection.off
@@ -267,7 +302,7 @@ enum MenuBarImage {
             case .early: ahead = row.runsOutEarly.map { span($0, minutes: minutes) + " early" } ?? ""
             }
         }
-        let number = showsAmount(row, o) ? row.amount! : "\(Int(row.percent.rounded()))%"
+        let number = showsAmount(row, o) ? row.amount! : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : "")
         let labelCell = label && showsLabel(row, o) ? row.label : ""
         let projected = projection(row, o)
         // Number off: the projection in the number's own column, and the plain number until there

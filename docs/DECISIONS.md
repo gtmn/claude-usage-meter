@@ -58,6 +58,16 @@ options that were ruled out, so they aren't tried again.
 
 ## Menu bar
 
+- **Extra usage in the menu bar: When used by default, Used or Left** (2026-12-02). Extra usage stays at
+  $0 until a session or weekly limit runs out, so an item that always shows mostly says `$ 0%`. Off ·
+  When used · Always: When used shows it from the first cent this month to the monthly reset, not only
+  while a limit is at 100% (when it's actually being spent): the money already spent stays spent this
+  month, and an item coming and going with every session reset would be noise. A setting saved before
+  (on or off) keeps its meaning (on is Always); never set, it's When used. Left counts down from the
+  monthly limit (`$37 left`, `→$10 left`), like the chart's Left but its own setting (the menu bar's
+  settings are in the settings, the chart's in its View menu). The fill shows what's left, like a
+  battery; the colour still follows what's used, as for every limit, so a nearly empty bar is red.
+
 - **The README is short** (2026-11-24): what the app does, the menu bar at real size, install, how it works in
   three sentences, and the project layout. Every feature and setting is in `docs/GUIDE.md`, building and
   releasing in `docs/DEVELOPMENT.md`: the full text was over 4,000 words before anyone saw how to install it.

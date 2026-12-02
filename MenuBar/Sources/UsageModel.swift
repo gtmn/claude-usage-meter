@@ -681,9 +681,9 @@ extension UsageModel {
     var savedAt: Date? { showingSaved ? snapshot?.capturedAt : nil }
 
     /// The menu bar's extra-usage item on a Pro/Max account, when it has extra usage turned on.
-    func extraRow(now: Date = Date()) -> MenuBarImage.Row? {
+    func extraRow(now: Date = Date(), left: Bool = false) -> MenuBarImage.Row? {
         guard let s = snapshot, let w = s.extraUsage else { return nil }
-        return MenuBarImage.Row(w, label: "$", now: now, asOf: savedAt)
+        return MenuBarImage.Row(w, label: "$", now: now, asOf: savedAt, left: left)
     }
 
     /// The Compact style's rings, outer first: the budget alone on an Enterprise/Team seat;
