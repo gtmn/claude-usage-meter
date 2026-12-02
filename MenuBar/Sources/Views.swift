@@ -18,6 +18,8 @@ struct MenuBarLabel: View {
     @AppStorage(MenuBarImage.ExtraLook.styleKey) private var extraStyle = "same"
     @AppStorage(MenuBarImage.ExtraLook.numberKey) private var extraNumber = MenuBarImage.BudgetAs.percent.rawValue
     @AppStorage(MenuBarImage.ExtraLook.projectionKey) private var extraProjection = MenuBarImage.Projection.off.rawValue
+    @AppStorage(MenuBarImage.ExtraLook.aheadKey) private var extraAhead = MenuBarImage.AheadAs.points.rawValue
+    @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -36,7 +38,8 @@ struct MenuBarLabel: View {
             if let image = MenuBarImage.item(style: mainStyle, rows: model.menuBarRows(),
                                              rings: model.compactRings(), extra: model.extraRow(left: extraCounts == "left"), options: options,
                                              extraStyle: MenuBarImage.ExtraLook.style(saved: extraStyle, main: mainStyle),
-                                             extraOptions: MenuBarImage.ExtraLook.options(options, number: extraNumber, projection: extraProjection)) {
+                                             extraOptions: MenuBarImage.ExtraLook.options(options, number: extraNumber, projection: extraProjection,
+                                                                                          ahead: extraAhead, pace: extraPace)) {
                 // Old numbers (signed out, or no fetch working) are faded inside `item`.
                 Image(nsImage: image)
             } else {
@@ -64,6 +67,8 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.ExtraLook.styleKey) private var extraStyle = "same"
     @AppStorage(MenuBarImage.ExtraLook.numberKey) private var extraNumber = MenuBarImage.BudgetAs.percent.rawValue
     @AppStorage(MenuBarImage.ExtraLook.projectionKey) private var extraProjection = MenuBarImage.Projection.off.rawValue
+    @AppStorage(MenuBarImage.ExtraLook.aheadKey) private var extraAhead = MenuBarImage.AheadAs.points.rawValue
+    @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -74,7 +79,6 @@ struct MenuBarSettings: View {
             Text("Menu bar item").font(.system(size: 11, weight: .semibold))
             // Combinations that would leave the menu bar item empty (nothing to click) are greyed out.
             let style = MenuBarImage.Style(saved: menuBarStyle)
-            let extraLook = MenuBarImage.ExtraLook.style(saved: extraStyle, main: style)
             let projectionOn = MenuBarImage.Projection(saved: projection) == .on
             let empty = "Nothing would show in the menu bar: turn on Number or Projection first"
             row("Indicator") {
@@ -130,7 +134,7 @@ struct MenuBarSettings: View {
                 if !budget {
                     Toggle("Labels", isOn: $showLabels).help("“5h” and “7d” (and “$” for extra usage) beside the bars or numbers")
                 }
-                if [style, extraLook].contains(where: { $0 == .bars || $0 == .compact }) {
+                if style == .bars || style == .compact {
                     Toggle("Pace tick", isOn: $showPace).help("A tick where usage would be by now if spread evenly over the window")
                 }
             }
@@ -140,8 +144,8 @@ struct MenuBarSettings: View {
         }
     }
 
-    /// The extra usage item's own settings (Pro/Max with extra usage turned on). Colours, Labels, the
-    /// pace tick and When ahead are the limits' item's.
+    /// The extra usage item's own settings (Pro/Max with extra usage turned on). Colours and Labels
+    /// are the limits' item's.
     @ViewBuilder private func extraUsageItem(main: MenuBarImage.Style) -> some View {
         let show = MenuBarImage.ExtraShow(saved: extraShow)
         let look = MenuBarImage.ExtraLook.style(saved: extraStyle, main: main)
@@ -176,6 +180,18 @@ struct MenuBarSettings: View {
                 ModeSwitch(mode: Binding(get: { projectionOn ? "on" : "off" }, set: { extraProjection = $0 }),
                            options: MenuBarImage.Projection.allCases.map { ($0.rawValue, $0.name) },
                            disabled: look.needsText && number == "off" ? ["off": "Nothing would show for extra usage: turn on Number first"] : [:])
+            }
+            row("When ahead", help: "Once it's 15+ points ahead of spending its monthly limit evenly over the month. "
+                + "Extra usage only grows once a session or weekly limit runs out, so it's mostly far below that pace, then jumps. "
+                + "+N: points ahead. time left: until the limit runs out at this pace. early: how long before the monthly reset that is.") {
+                ModeSwitch(mode: Binding(get: { MenuBarImage.ExtraLook.ahead(saved: extraAhead) }, set: { extraAhead = $0 }),
+                           options: [("off", "Off")] + MenuBarImage.AheadAs.allCases.map { ($0.rawValue, $0.name) })
+            }
+            if look == .bars || look == .compact {
+                Toggle("Pace tick", isOn: $extraPace)
+                    .help("A tick where it would be by now if its monthly limit were spent evenly over the month")
+                    .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
+                    .padding(.top, 1)
             }
         }
     }

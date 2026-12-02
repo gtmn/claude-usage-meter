@@ -70,11 +70,16 @@ options that were ruled out, so they aren't tried again.
 - **The extra usage item has its own settings** (2026-12-02). It's its own item with its own `$`, but it
   took the limits' Indicator, Number and Projection: Number Off for 5h/7d also hid its amount, and its
   "Extra as" saved into the budget's Number (`menuBarBudgetAs`). Now an Extra usage item group:
-  Show, Indicator (Same by default, or its own), Number (%, Amount, Off), Counts and Projection, saved
-  apart (`menuBarExtraStyle`, `menuBarExtraNumber`, `menuBarExtraProjection`). Colours, Labels, the pace
-  tick and When ahead stay shared: those are how the menu bar looks as a whole, and two palettes side by
-  side would read as two apps. The first start of 0.2.1 copies what it followed (Number, Extra as,
-  Projection), so nothing changes on the update. Dot or Off with no number and no projection would be an
+  Show, Indicator (Same by default, or its own), Number (%, Amount, Off), Counts, Projection, When ahead
+  and Pace tick, saved apart (`menuBarExtraStyle`, `menuBarExtraNumber`, `menuBarExtraProjection`,
+  `menuBarExtraAhead`, `menuBarExtraPace`; the last two from 0.2.2). Colours and Labels stay shared:
+  those are how the menu bar looks as a whole, two palettes side by side would read as two apps, and the
+  `$` label is only worth turning off together with 5h and 7d. When ahead and its pace tick measure
+  against spending the monthly limit evenly over the month; extra usage only grows once a limit runs
+  out, so it's mostly far below that, then jumps (said in its help). Labels and Pace tick stay checkboxes:
+  Apple's HIG (Toggles, macOS) prefers a checkbox for a single on/off setting and says not to swap
+  existing checkboxes for switches. The first start of each version copies what it followed (Number,
+  Extra as, Projection in 0.2.1; When ahead, pace tick in 0.2.2), so nothing changes on the update. Dot or Off with no number and no projection would be an
   empty item: greyed out in the settings, and left out if the limits' Indicator changes under Same.
 
 - **The README is short** (2026-11-24): what the app does, the menu bar at real size, install, how it works in

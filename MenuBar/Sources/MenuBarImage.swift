@@ -159,33 +159,46 @@ enum MenuBarImage {
     }
 
     /// The extra usage item's own look (Pro/Max), set apart from the limits' item: its Indicator
-    /// ("same" follows the limits'), its number (%, the amount or off) and its Projection. Colours,
-    /// Labels, the pace tick and When ahead stay shared, so the two items still read as one.
+    /// ("same" follows the limits'), its number (%, the amount or off), Projection, When ahead and
+    /// pace tick. Colours and Labels stay shared, so the two items still read as one.
     enum ExtraLook {
         static let styleKey = "menuBarExtraStyle", numberKey = "menuBarExtraNumber", projectionKey = "menuBarExtraProjection"
+        /// When ahead: "off" or an `AheadAs`; the pace tick: on or off.
+        static let aheadKey = "menuBarExtraAhead", paceKey = "menuBarExtraPace"
         /// The Indicator choices: Same, then the limits' own.
         static var styles: [(String, String)] { [("same", "Same")] + Style.allCases.map { ($0.rawValue, $0.name(single: true)) } }
         static var numbers: [(String, String)] { BudgetAs.allCases.map { ($0.rawValue, $0.name) } + [("off", "Off")] }
         static func style(saved: String, main: Style) -> Style { saved == "same" || saved.isEmpty ? main : Style(saved: saved) }
         static func number(saved: String) -> String { saved == "off" ? "off" : BudgetAs(saved: saved).rawValue }
-        /// The limits' options with the extra item's number and projection.
-        static func options(_ main: Options, number: String, projection: String) -> Options {
+        static func ahead(saved: String) -> String { saved == "off" ? "off" : AheadAs(saved: saved).rawValue }
+        /// The limits' options with the extra item's number, projection, When ahead and pace tick.
+        static func options(_ main: Options, number: String, projection: String, ahead: String, pace: Bool) -> Options {
             var o = main
             o.percent = Self.number(saved: number) != "off"
             o.budgetAs = BudgetAs(saved: number)
             o.projection = Projection(saved: projection)
+            o.ahead = Self.ahead(saved: ahead) != "off"
+            o.aheadAs = AheadAs(saved: ahead)
+            o.pace = pace
             return o
         }
-        /// Until 0.2.1 the extra usage item followed the limits' Number (Off hid its number too), took
-        /// "Extra as" from the budget's `menuBarBudgetAs`, and followed their Projection: copied once, so
-        /// nothing changes on the update.
+        /// Before it had them, the extra usage item followed the limits' Number (Off hid its number too),
+        /// took "Extra as" from the budget's `menuBarBudgetAs`, and followed their Projection (until 0.2.1),
+        /// When ahead and pace tick (until 0.2.2): each copied once, so nothing changes on the update.
         static func migrate(_ d: UserDefaults) {
-            guard d.object(forKey: numberKey) == nil else { return }
-            let percent = d.object(forKey: Options.Key.percent) as? Bool ?? true
-            d.set(percent ? BudgetAs(saved: d.string(forKey: Options.Key.budgetAs) ?? "").rawValue : "off", forKey: numberKey)
+            func bool(_ key: String) -> Bool { d.object(forKey: key) as? Bool ?? true }
+            if d.object(forKey: numberKey) == nil {
+                d.set(bool(Options.Key.percent) ? BudgetAs(saved: d.string(forKey: Options.Key.budgetAs) ?? "").rawValue : "off",
+                      forKey: numberKey)
+            }
             if d.object(forKey: projectionKey) == nil {
                 d.set(Projection(saved: d.string(forKey: Options.Key.projection) ?? "").rawValue, forKey: projectionKey)
             }
+            if d.object(forKey: aheadKey) == nil {
+                d.set(bool(Options.Key.ahead) ? AheadAs(saved: d.string(forKey: Options.Key.aheadAs) ?? "").rawValue : "off",
+                      forKey: aheadKey)
+            }
+            if d.object(forKey: paceKey) == nil { d.set(bool(Options.Key.pace), forKey: paceKey) }
         }
     }
 

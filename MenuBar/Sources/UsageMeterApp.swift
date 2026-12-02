@@ -151,6 +151,9 @@ enum PreviewRenderer {
                 ?? (a.contains("nopercent") || a.contains("projected") ? "off" : a.contains("amount") ? "amount" : "percent"),
             MenuBarImage.ExtraLook.projectionKey: previewArg("extraprojection=", a)
                 ?? (a.contains("projected") || a.contains("beside") ? "on" : "off"),
+            MenuBarImage.ExtraLook.aheadKey: previewArg("extraahead=", a)
+                ?? (a.contains("noahead") ? "off" : a.contains("left") ? "left" : a.contains("early") ? "early" : "points"),
+            MenuBarImage.ExtraLook.paceKey: previewArg("extrapace=", a).map { $0 != "off" } ?? !a.contains("nopace"),
             UsagePanel.settingsShownKey: a.contains("panel") || a.contains("scene"),   // the whole popup shows its settings open
             Updater.enabledKey: a.contains("update"),
             Key.limits: a.contains("only5h") ? "session" : a.contains("only7d") ? "week" : "both",
@@ -278,10 +281,13 @@ enum PreviewRenderer {
                                            projection: args.contains("projected") || args.contains("beside") ? .on : .off,
                                            stale: args.contains("stale") || model.signedOut)
         let style: MenuBarImage.Style = args.contains("compact") ? .compact : args.contains("dots") ? .dots : args.contains("text") ? .text : args.contains("icon") ? .icon : .bars
-        // `extrastyle=`, `extranumber=`, `extraprojection=`: the extra item's own; by default as the limits'.
+        // `extrastyle=`, `extranumber=`, `extraprojection=`, `extraahead=`, `extrapace=off`: the extra
+        // item's own; by default as the limits'.
         let extraOptions = MenuBarImage.ExtraLook.options(options,
             number: previewArg("extranumber=", args) ?? (options.percent ? options.budgetAs.rawValue : "off"),
-            projection: previewArg("extraprojection=", args) ?? options.projection.rawValue)
+            projection: previewArg("extraprojection=", args) ?? options.projection.rawValue,
+            ahead: previewArg("extraahead=", args) ?? (options.ahead ? options.aheadAs.rawValue : "off"),
+            pace: previewArg("extrapace=", args).map { $0 != "off" } ?? options.pace)
         guard let item = MenuBarImage.item(style: style, rows: model.menuBarRows(),
                                            rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left")), options: options,
                                            extraStyle: MenuBarImage.ExtraLook.style(saved: previewArg("extrastyle=", args) ?? "same", main: style),

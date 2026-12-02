@@ -80,7 +80,8 @@ amounts. With `accounts` the other account is budget-only, so its budget shares 
 extra usage (in last month: `back=1`). `month` shows the limits chart's Month (with `charts=together`).
 The menu bar's extra usage: `extrashow=off|used|always` (default with `extra`: always),
 `extracounts=left`, and its own look: `extrastyle=bars|compact|dots|icon|text` (default: the limits'),
-`extranumber=percent|amount|off` and `extraprojection=on|off` (default: as the limits' Number and Projection).
+`extranumber=percent|amount|off`, `extraprojection=on|off`, `extraahead=off|points|left|early` and
+`extrapace=off` (default: as the limits' Number, Projection, When ahead and pace tick).
 Renders without `panel`, `settings` or `scene` draw the View menu's label as plain text (ImageRenderer
 can't draw an AppKit menu).
 
