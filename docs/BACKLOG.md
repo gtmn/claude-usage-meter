@@ -24,6 +24,25 @@
    - A session-limit cap per $ isn't known: one evening's readings put a full 5-hour session at about
      a three-figure amount of Claude Code use at list price (not in the app).
 
+4. **Chart controls redesign (agreed 2026-12-02, not built).** On the accounts branch, after item 3's checks:
+   - **Accounts and layout independent, always combined.** With All, every layout includes every account:
+     Together (one % chart) also draws other accounts' budgets as % of their own budget (thinner, lighter,
+     like other accounts' % lines); Separate and Budget keep the shared $ chart; Session shows other
+     accounts' sessions. Picking one account shows only it, in the chosen layout.
+   - **Together and Session get Day · Month · Per day · Months** for a seat (budget + 5h session), instead of
+     Day/Week: Month = the budget period with the budget's % and the session sawtooth; Per day = bars side by
+     side per day (share of the budget spent that day, the session's highest point that day); Months = the
+     budget's % per month with each peak labelled and 5h limit hits as ticks (like Pro/Max Weeks). No Week
+     for seats. In Separate both charts follow one range, so the switch shows once.
+   - **One controls row** instead of three (account chips, layout switch, per-chart range switch):
+     `View: All · Together ▾` on the left (a small Menu, label = current choice; sections Accounts with
+     checkmarks, Charts for seats only, and Carry over…), the range switch on the right for all charts shown.
+     Charts keep only their ‹ › title and legend. Exception: a Pro/Max account next to a budget account under
+     All keeps a switch per chart (Day/Week/Weeks vs Day/Month/Per day/Months don't line up).
+   - Files: `MenuBar/Sources/HistoryChart.swift` (`HistoryChart`, `SharedCharts`, `AccountCharts`,
+     `LimitsHistoryChart`, `SeatCharts`), GUIDE and DECISIONS, renders (`live charts=…`, `accounts`,
+     `accounts=same`, `account=N`) light and dark.
+
 ## Ideas (not decided)
 
 - **The same subscription on several Macs.** Each Mac records the same account-wide curve, but only while it
