@@ -17,7 +17,7 @@ on Enterprise/Team seats. No browser cookie to paste: it reuses the login that
 - **Menu bar item** with your limits at a glance: bars, rings, dots, a gauge or just the
   numbers, coloured by where each limit is heading at its reset (yellow from 80%, orange from 90%,
   red once reached).
-- **Plain-language outlook** for each limit: *Lasts until the reset — on track for about 35%*, or
+- **Plain-language outlook** for each limit, with its reset: *On track for about 35% · resets 20:09*, or
   *Runs out Friday morning, 8 h before Friday's reset*.
 - **Projection** in the menu bar if you like: `60% →105%` says the week runs out first.
 - **History graph** of this week or budget month, with the projection to the reset. Hover for any

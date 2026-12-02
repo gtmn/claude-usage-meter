@@ -346,10 +346,12 @@ struct UsageRows: View {
                 // Re-render every minute so outlooks ("in 40 min") stay current between fetches.
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(model.orderedWindows) { w in
+                        let windows = model.orderedWindows
+                        ForEach(Array(windows.enumerated()), id: \.element.id) { i, w in
                             WindowRow(window: w,
                                       budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: ctx.date,
-                                      asOf: model.showingSaved ? model.snapshot?.capturedAt : nil)
+                                      asOf: model.showingSaved ? model.snapshot?.capturedAt : nil,
+                                      sameResetAs: i > 0 ? WindowRow.sameReset(w, above: windows[i - 1]) : nil)
                         }
                         HistoryChart(model: model, now: ctx.date)
                             .padding(.top, 2)
@@ -401,6 +403,15 @@ struct WindowRow: View {
     let now: Date
     /// When saved numbers were fetched: the outlook projects from then (see `UsageWindow.outlook`).
     var asOf: Date? = nil
+    /// The row above resets at the same time: "the week" (see `UsageWindow.popupLine`).
+    var sameResetAs: String? = nil
+
+    /// "the week" (or "the session") when `w` resets within two minutes of the row above it, which is
+    /// that window: Fable's week resets with the all-models week (04:59 and 05:00).
+    static func sameReset(_ w: UsageWindow, above: UsageWindow) -> String? {
+        guard let a = w.resetsAt, let b = above.resetsAt, abs(a.timeIntervalSince(b)) < 120 else { return nil }
+        return above.key == "seven_day" ? "the week" : above.key == "five_hour" ? "the session" : nil
+    }
 
     private var runsOut: Bool { window.projectedLimitAt(now: min(asOf ?? now, now)) != nil }
 
@@ -422,21 +433,25 @@ struct WindowRow: View {
             PaceBar(percent: window.percent, pace: window.expectedPercent(now: now), tint: tint)
                 .padding(.vertical, 2)
             if let spend = window.spend {
+                // No cents once the limit is $1,000 or more ("$0 of $4,000").
+                let whole = spend.limit.amount >= 1000
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(spend.used.formatted).font(.system(size: 13, weight: .semibold))
-                    Text("used of \(spend.limit.formatted)").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(spend.used.formatted(whole: whole)).font(.system(size: 13, weight: .semibold))
+                    Text("used of \(spend.limit.formatted(whole: whole))").font(.system(size: 11)).foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(spend.remaining.formatted) left").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("\(spend.remaining.formatted(whole: whole)) left").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 .monospacedDigit()
             }
-            Text(window.outlook(now: now, asOf: asOf))
-                .font(.system(size: 11))
-                .foregroundStyle(runsOut ? Color.orange : Color.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let reset = window.resetsAt {
-                Text(caption(reset)).font(.system(size: 10)).foregroundStyle(.secondary)
-                    .helpIfAny(resetHelp)
+            // One line: the outlook where it says something, and the reset once; the full date and
+            // why a reset is assumed in its hover.
+            let line = window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs)
+            if !line.isEmpty {
+                Text(line)
+                    .font(.system(size: 11))
+                    .foregroundStyle(runsOut ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .helpIfAny(window.resetsAt.map { ([caption($0)] + (resetHelp.isEmpty ? [] : [resetHelp])).joined(separator: "\n") } ?? "")
             }
         }
     }
@@ -459,7 +474,6 @@ struct WindowRow: View {
         let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = "EEE d MMM, HH:mm"
         var s = "Resets \(f.string(from: reset))"
         if window.resetIsAssumed { s += " (assumed)" }
-        if let pace = window.expectedPercent(now: now) { s += " · \(Int(pace.rounded()))% of time used" }
         return s
     }
 }

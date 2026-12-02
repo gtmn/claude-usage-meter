@@ -156,4 +156,21 @@ check("Fable from a weekly_scoped limits row", premium.window("seven_day_fable")
 check("its severity under the same key", premium.severity["seven_day_fable"], "normal")
 check("the session's utilization, not the precise value", premium.window("five_hour").map { "\($0.percent)" }, "13.0")
 check("extra usage switched off: no window", parse(#"{"five_hour":{"utilization":13.0},"extra_usage":{"is_enabled":false,"monthly_limit":250000,"used_credits":0.0,"utilization":null,"currency":"USD","decimal_places":2}}"#).window("extra_usage")?.key, nil)
+// The popup's one line under a bar (popupLine): Sunday 00:49, UTC.
+let thu = at("2026-11-12 05:00")
+func line(_ w: UsageWindow, same: String? = nil) -> String { w.popupLine(now: now, calendar: cal, sameResetAs: same) }
+check("popup: on track, no \"Lasts until the reset\"", line(UsageWindow(key: "seven_day", percent: 20, resetsAt: thu)), "On track for about 50% · resets Thu 05:00")
+check("popup: limit reached, the reset once", line(UsageWindow(key: "seven_day", percent: 100, resetsAt: thu)), "Limit reached · resets Thu 05:00")
+check("popup: limit reached today, with the time left",
+      line(UsageWindow(key: "five_hour", percent: 100, resetsAt: at("2026-11-08 03:20"))), "Limit reached · resets 03:20, in 2 h 31 min")
+check("popup: a runout keeps its own wording", line(UsageWindow(key: "seven_day", percent: 48, resetsAt: thu)).hasPrefix("Runs out") ? "runs out" : "other", "runs out")
+check("popup: 0% says only the reset", line(UsageWindow(key: "seven_day", percent: 0, resetsAt: at("2026-11-14 05:00"))), "Resets Sat 05:00")
+check("popup: tomorrow", line(UsageWindow(key: "five_hour", percent: 0, resetsAt: at("2026-11-09 04:59"))), "Resets tomorrow 04:59")
+check("popup: same reset as the row above", line(UsageWindow(key: "seven_day_fable", percent: 20, resetsAt: thu), same: "the week"),
+      "On track for about 50% · resets with the week")
+check("popup: no reset, no line", line(UsageWindow(key: "seven_day", percent: 30, resetsAt: nil)), "")
+check("popup: whole units from $1,000", Money(minor: 400000, exponent: 2, currency: "USD").formatted(whole: true), "$4,000")
+check("popup: nearest unit, so used and left add up", [Money(minor: 41280, exponent: 2, currency: "USD"), Money(minor: 158720, exponent: 2, currency: "USD")]
+      .map { $0.formatted(whole: true) }.joined(separator: " + "), "$413 + $1,587")
+check("popup: cents below", Money(minor: 1240, exponent: 2, currency: "USD").formatted(whole: false), "$12.40")
 if failures > 0 { exit(1) }

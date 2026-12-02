@@ -69,8 +69,10 @@ struct HistoryChart: View {
             VStack(alignment: .leading, spacing: 12) {
                 if menu {
                     HStack(spacing: 8) {
-                        ViewMenu(label: ((others.isEmpty ? [] : [pick == "all" ? "All" : Self.short(picked.map(Self.name) ?? myName)])
-                                         + (extraShown ? view.label(styles: sections.count > 1) : [])).joined(separator: " · "),
+                        // Only what differs from the default (All, extra usage in a chart of its own, used, the
+                        // chart's own unit): "View", "View: Left"; the menu spells the choices out.
+                        ViewMenu(label: ((pick == "all" ? [] : [Self.short(picked.map(Self.name) ?? myName)])
+                                         + (extraShown ? view.label(styles: sections.count > 1, code: code) : [])).joined(separator: " · "),
                                  accounts: others.isEmpty ? [] : [("all", "All"), (me, "\(myName) (signed in)")]
                                      + others.map { ($0.id, "\(Self.name($0)) (last seen \(Self.seenDay.string(from: $0.lastSeen)))") },
                                  pick: Binding(get: { pick }, set: { shown = $0 }),
@@ -134,7 +136,7 @@ struct MenuChoices {
     let pick: (String) -> Void
 }
 
-/// `View: All · Separate ▾`: which accounts the charts show, how extra usage shows, and carrying an
+/// `View ▾` (or `View: Left ▾`, what differs from the default): which accounts the charts show, how extra usage shows, and carrying an
 /// account over. The range switch sits on the other side of the row.
 private struct ViewMenu: View {
     let label: String
@@ -152,14 +154,18 @@ private struct ViewMenu: View {
     var body: some View {
         if staticMenu {
             HStack(spacing: 3) {
-                (Text("View: ").foregroundStyle(.secondary) + Text(label)).font(.system(size: 10))
-                    .lineLimit(1).truncationMode(.middle)
+                title.font(.system(size: 10)).lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
             }
             .padding(.horizontal, 6)
         } else {
             menu
         }
+    }
+
+    /// "View", or "View: Left" with what differs from the default.
+    private var title: Text {
+        label.isEmpty ? Text("View") : Text("View: ").foregroundStyle(.secondary) + Text(label)
     }
 
     private var menu: some View {
@@ -189,8 +195,7 @@ private struct ViewMenu: View {
                 }
             }
         } label: {
-            (Text("View: ").foregroundStyle(.secondary) + Text(label)).font(.system(size: 10))
-                .lineLimit(1).truncationMode(.middle)
+            title.font(.system(size: 10)).lineLimit(1).truncationMode(.middle)
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: false, vertical: true)
@@ -388,8 +393,12 @@ struct ExtraUsageView: Equatable {
     var left: Bool { shows == "left" }
     var percent: Bool { unit == "auto" ? together : unit == "percent" }
 
-    /// The menu label's part: "Together", "Separate · Left".
-    func label(styles: Bool) -> [String] { [together ? "Together" : "Separate"] + (left && styles ? ["Left"] : []) }
+    /// The menu label's part, only what differs from the default: "Together", "Left", "%" (or "$"
+    /// where its own unit would be the other).
+    func label(styles: Bool, code: String) -> [String] {
+        (together ? ["Together"] : []) + (left && styles ? ["Left"] : [])
+            + (styles && percent != together ? [percent ? "%" : currencySymbol(code)] : [])
+    }
 
     /// `styles`: also used or left and the unit (not while extra usage shares a chart with budgets).
     func sections(code: String, styles: Bool, set: @escaping (String, String) -> Void) -> [MenuChoices] {
@@ -443,10 +452,12 @@ struct AccountLegend: View {
     let main: String?
     let others: [String]
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.legendInfo) private var info
     var body: some View {
         HStack(spacing: 10) {
             if let main { entry(main, ChartInk.series1(scheme)) }
             ForEach(others, id: \.self) { entry($0, ChartInk.series3(scheme)) }
+            if let info { InfoMark(text: info) }
         }
     }
     private func entry(_ name: String, _ color: Color) -> some View {
@@ -454,6 +465,16 @@ struct AccountLegend: View {
             Capsule().fill(color).frame(width: 10, height: 2)
             Text(name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
         }
+    }
+}
+
+/// A small ⓘ at the end of a legend, its explanation on hover: the note under the chart took two
+/// lines for something read once.
+struct InfoMark: View {
+    let text: String
+    var body: some View {
+        Image(systemName: "info.circle").font(.system(size: 10)).foregroundStyle(.secondary).help(text)
+            .accessibilityLabel(text)
     }
 }
 
@@ -638,7 +659,7 @@ private struct EmptyHistory: View {
     }
 }
 
-/// The ranges a chart offers (Day · Month · Per day · Months, or Day · Week · Weeks), and the saved
+/// The ranges a chart offers (Day · Month · Per day · Long view, or Day · Week · Long view), and the saved
 /// choice they share: charts with the same ranges follow one switch.
 enum ChartRange {
     static let budgetKey = "budgetChartMode", limitsKey = "limitsChartScale"
@@ -648,16 +669,15 @@ enum ChartRange {
     static func budget(_ w: UsageWindow) -> [(String, String)] {
         let period = w.spend?.period
         let unit = period == "weekly" ? "Week" : period == "daily" ? "Day" : "Month"
-        let units = period == "weekly" ? "Weeks" : period == "daily" ? "Days" : "Months"
         let perDay = period != "daily"
         return (perDay ? [("day", "Day")] : []) + [("total", unit)] + (perDay ? [("daily", "Per day")] : [])
-            + (w.resetsAt != nil ? [("overview", units)] : [])
+            + (w.resetsAt != nil ? [("overview", "Long view")] : [])
     }
 
     /// Pro/Max: Day · Week · Weeks (Weeks only with a known weekly reset).
     /// `month`: with extra usage in the chart (Together), its month too.
     static func limits(weekReset: Bool, month: Bool = false) -> [(String, String)] {
-        [("day", "Day"), ("week", "Week")] + (month ? [("month", "Month")] : []) + (weekReset ? [("overview", "Weeks")] : [])
+        [("day", "Day"), ("week", "Week")] + (month ? [("month", "Month")] : []) + (weekReset ? [("overview", "Long view")] : [])
     }
 
     /// The saved choice if it's offered (renders: from the arguments), else the running total.
@@ -687,7 +707,13 @@ struct PreviewExtraUsage { var place, shows, unit: String? }
 struct PreviewExtraUsageKey: EnvironmentKey { static let defaultValue: PreviewExtraUsage? = nil }
 /// Renders: which account the View menu has picked (0 is All, 1 the signed-in account, 2 the next…).
 struct PreviewAccountKey: EnvironmentKey { static let defaultValue: Int? = nil }
+/// What the legend's ⓘ says on hover (a budget beside extra usage), or nil for no ⓘ.
+struct LegendInfoKey: EnvironmentKey { static let defaultValue: String? = nil }
 extension EnvironmentValues {
+    var legendInfo: String? {
+        get { self[LegendInfoKey.self] }
+        set { self[LegendInfoKey.self] = newValue }
+    }
     var previewStaticMenu: Bool {
         get { self[PreviewStaticMenuKey.self] }
         set { self[PreviewStaticMenuKey.self] = newValue }
@@ -1322,13 +1348,9 @@ struct BudgetHistoryChart: View {
                 Text(note).font(.system(size: 10)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // Only while a budget is drawn (an account last seen last month isn't, this month).
-            if mixed, mode == "overview" || mode == "daily" || !overlays(mode: mode, start: start, end: end).isEmpty {
-                Text("Extra usage is only what went past the plan's limits; a budget is all usage. Never added up.")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
+        // Beside a budget: the ⓘ at the end of the legend (drawn only while a budget is).
+        .environment(\.legendInfo, mixed ? "Extra usage is only what went past the plan's limits; a budget is all usage. Never added up." : nil)
         // The switch above the charts changes the range too: start again from now.
         .onChange(of: savedMode) { stepBack = 0 }
     }
@@ -1454,7 +1476,8 @@ private struct BudgetLine: View {
         // Show the whole budget only when the curve gets near it; otherwise the line would hug the
         // floor. Left starts at the limit.
         let showLimit = a.left || a.limitY <= niceCeil(peak * 1.15) * 1.5
-        let top = a.axisTop(peak, moneyTop: showLimit ? niceCeil(max(a.limitY, otherPeak) * 1.05) : niceCeil(peak * 1.15))
+        // The projection's end too: past the budget it ran off the top, its label over the range switch.
+        let top = a.axisTop(peak, moneyTop: showLimit ? niceCeil(max(a.limitY, peak) * 1.05) : niceCeil(peak * 1.15))
         // In %: room above 100% for the limit's label.
         let domainTop = a.percent ? top * 1.08 : top
         let tint = ChartInk.series1(scheme)
@@ -1923,12 +1946,27 @@ struct LimitsHistoryChart: View {
 
     private struct Line {
         let key, name, short: String; let color: Color
+        /// The legend's name when it's crowded ("Week" for "Week (7 d)"; the end labels say 7d).
+        var brief: String? = nil
+        /// More on hover over its legend entry ("Example Org budget, in % of $2,000").
+        var detail: String? = nil
         /// Another account's line: its history, drawn thinner and lighter.
         var source: UsageHistory? = nil
         var dataKey: String? = nil
         /// Another account's budget, in % of its own: its size for the hover's amount.
         var budget: Spend? = nil
         var faint: Bool { source != nil }
+    }
+
+    /// Days with two or more 5 h limit hits: their count, above the day's tallest tick.
+    static func busyDays(_ hits: [LimitHit]) -> [(at: Date, top: Double, count: Int)] {
+        Dictionary(grouping: hits) { Calendar.current.startOfDay(for: $0.at) }.values
+            .filter { $0.count > 1 }
+            .compactMap { day in
+                guard let tallest = day.max(by: { PeriodLine.tickHeight($0) < PeriodLine.tickHeight($1) }) else { return nil }
+                return (at: tallest.at, top: 100 * PeriodLine.tickHeight(tallest), count: day.count)
+            }
+            .sorted { $0.at < $1.at }
     }
 
     /// The week the ranges follow: the 7 d one, else a model's own (Fable): "This week" reset to reset.
@@ -2027,18 +2065,30 @@ struct LimitsHistoryChart: View {
         let projectionColor = day ? sessionColor : month ? ChartInk.ink(scheme) : weekColor
         // Legend: a short line key beside each name (identity is never colour alone;
         // the line ends are labelled too).
-        // Other accounts' lines on a row of their own: with a budget's name they don't fit beside these.
-        let theirs = series.map(\.0).filter(\.faint)
-        HStack(spacing: 10) {
-            ForEach(series.map(\.0).filter { !$0.faint }, id: \.key) { legendEntry($0) }
-            if extra != nil, !series.contains(where: { $0.0.key == "extra_usage" }) {
-                Text("Extra usage: none " + (back > 0 ? (day ? "that day" : month ? "that month" : "that week")
-                                             : day ? "today" : month ? "this month" : weekReset == nil ? "in 7 days" : "this week"))
-                    .font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1)
+        // One line where it fits: short names once it's crowded ("Week" for "Week (7 d)"), other
+        // accounts' lines after these, then "Extra usage: none …" in grey and the ⓘ; else two lines.
+        let mine = series.map(\.0).filter { !$0.faint }, theirs = series.map(\.0).filter(\.faint)
+        let none = extra != nil && !series.contains(where: { $0.0.key == "extra_usage" })
+            ? "Extra usage: none " + (back > 0 ? (day ? "that day" : month ? "that month" : "that week")
+                                      : day ? "today" : month ? "this month" : weekReset == nil ? "in 7 days" : "this week") : nil
+        let info = theirs.contains(where: { $0.budget != nil })
+            ? "A budget is all usage; extra usage only what went past the plan's limits. Each in % of its own limit, never added up." : nil
+        let crowded = mine.count + theirs.count + (none == nil ? 0 : 1) > 3
+        ViewThatFits(in: .horizontal) {
+            legendRow(mine + theirs, none: none, info: info, brief: crowded)
+            VStack(alignment: .leading, spacing: 3) {
+                legendRow(mine + theirs, none: nil, info: info, brief: true)
+                if let none { legendRow([], none: none, info: nil, brief: true) }
             }
-        }
-        if !theirs.isEmpty {
-            HStack(spacing: 10) { ForEach(theirs, id: \.key) { legendEntry($0) } }
+            VStack(alignment: .leading, spacing: 3) {
+                legendRow(mine, none: nil, info: nil, brief: true)
+                legendRow(theirs, none: none, info: info, brief: true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                legendRow(mine, none: nil, info: nil, brief: true)
+                legendRow(theirs, none: nil, info: info, brief: true)
+                if let none { legendRow([], none: none, info: nil, brief: true) }
+            }
         }
         if series.allSatisfy({ $0.1.count < 2 }) {
             EmptyHistory()
@@ -2056,9 +2106,19 @@ struct LimitsHistoryChart: View {
                 ForEach(series, id: \.0.key) { l, pts in
                     lineMarks(l, pts, labelled: active == nil, nudge: nudges[l.key] ?? 0)
                 }
+                // 5 h limit hits: ticks along the bottom as tall as each blocked the session, as in the
+                // long view (dots at 100% crowded the week's line there), with a count on busy days.
                 ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
-                    PointMark(x: .value("Time", h.at), y: .value("Used", 100))
-                        .foregroundStyle(Color(nsColor: MenuBarImage.color(.orange))).symbolSize(month ? 20 : 30)
+                    RuleMark(x: .value("Time", h.at), yStart: .value("Used", 0), yEnd: .value("Used", 100 * PeriodLine.tickHeight(h)))
+                        .foregroundStyle(Color(nsColor: MenuBarImage.color(.orange))).lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+                if !day {
+                    ForEach(Self.busyDays(hits), id: \.at) { d in
+                        PointMark(x: .value("Time", d.at), y: .value("Used", d.top)).opacity(0)
+                            .annotation(position: .top, spacing: 1) {
+                                Text("\(d.count)").font(.system(size: 8)).foregroundStyle(.secondary)
+                            }
+                    }
                 }
                 if let projection {
                     projection.marks(color: projectionColor, domain: (start, end))
@@ -2079,19 +2139,24 @@ struct LimitsHistoryChart: View {
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)
             .accessibilityLabel(label + (projection.map { ", projected \($0.endLabel)" } ?? ""))
-            if theirs.contains(where: { $0.budget != nil }) {
-                Text("A budget is all usage; extra usage only what went past the plan's limits. Each in % of its own limit, never added up.")
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
-    private func legendEntry(_ l: Line) -> some View {
+    private func legendRow(_ lines: [Line], none: String?, info: String?, brief: Bool) -> some View {
+        HStack(spacing: 10) {
+            ForEach(lines, id: \.key) { legendEntry($0, brief: brief) }
+            if let none { Text(none).font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1) }
+            if let info { InfoMark(text: info) }
+        }
+        .fixedSize()
+    }
+
+    private func legendEntry(_ l: Line, brief: Bool = false) -> some View {
         HStack(spacing: 4) {
             Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
-            Text(l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+            Text(brief ? l.brief ?? l.name : l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
         }
+        .helpIfAny(l.detail ?? "")
     }
 
     /// A line: faint where unrecorded, its value at the end (not for other accounts' lines: they'd
@@ -2179,19 +2244,22 @@ struct LimitsHistoryChart: View {
             // Shorter beside a model's line: four names don't fit in one legend row.
             ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage") + (extraView.percent ? "" : " (\(limitText) = 100%)")
                                                 : (left ? "Extra usage left" : "Extra usage") + (extraView.percent ? " (month)" : " (\(limitText) = 100%)"),
-                    short: left ? "Left" : "Extra", color: ChartInk.ink(scheme))] : []
+                    short: left ? "Left" : "Extra", color: ChartInk.ink(scheme), brief: left ? "Extra left" : "Extra usage")] : []
         let lines = [
-            Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor),
-            Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor),
+            Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor, brief: "Week"),
+            Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor, brief: "Session"),
         ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
-            return Line(key: key, name: "\(model) (7 d)", short: model, color: color)
+            return Line(key: key, name: "\(model) (7 d)", short: model, color: color, brief: model)
         } + extraLine + others.flatMap { o -> [Line] in
             // A budget account: its budget, in the extra usage's neutral ink (both money), named as a budget.
             if let b = o.budget, let spend = b.spend {
-                return [Line(key: "\(o.id)|budget", name: "\(Self.short(o.name)) budget (% of \(currency(spend.limit.amount, spend.limit.currency)))",
-                             short: "\(Self.short(o.name)) budget", color: ChartInk.ink(scheme).opacity(0.8), source: o.history,
-                             dataKey: b.key, budget: spend)]
+                // "Earlier budget" with one; named by account with several. Its size on hover.
+                let budgets = others.filter { $0.budget?.spend != nil }.count
+                return [Line(key: "\(o.id)|budget", name: budgets > 1 ? "\(Self.short(o.name)) budget" : "Earlier budget",
+                             short: "\(Self.short(o.name)) budget", color: ChartInk.ink(scheme).opacity(0.8),
+                             detail: "\(o.name)'s budget, in % of \(currency(spend.limit.amount, spend.limit.currency))",
+                             source: o.history, dataKey: b.key, budget: spend)]
             }
             return otherKeys.map { key, short, color in
                 Line(key: "\(o.id)|\(key)", name: "\(Self.short(o.name)) \(short)", short: "\(Self.short(o.name)) \(short)",

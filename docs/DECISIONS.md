@@ -142,10 +142,42 @@ options that were ruled out, so they aren't tried again.
 - **A model's own weekly limit (Fable) is a third line in the week graph**, not a chart of its own: same 0-100%
   scale over the same week. Ochre, because violet merges with the blue week line for colour-blind readers.
 
+## Popup
+
+- **One line under each bar** (2026-12-02): the outlook where it says something, then the reset
+  once ("On track for about 45% · resets 20:09", "Limit reached · resets tomorrow 04:59"). Before,
+  an outlook line and a grey "Resets Thu 3 Dec, 04:59 · 62% of time used" line: a reached limit
+  said its reset twice, and "Lasts until the reset —" only restated the line below it. Replaces
+  "the reset time has its own line" (BACKLOG, Done): the reset is still said once, now on the same
+  line; a runout keeps its wording, which names its reset already ("8 h before Saturday's reset").
+  The full date is in the line's hover, "% of time used" in the pace tick's ("expected by now"). A
+  limit at 0% says only when it resets; one that resets within two minutes of the row above says
+  "resets with the week" (Fable's week and the all-models week, 04:59 and 05:00). The CLI and the
+  status line keep `outlook` and their own reset line (`popupLine` is the popup's). Amounts lose
+  their cents from a $1,000 limit ("$0 of $4,000 · $4,000 left"), where they're noise.
+- **The View menu's label says only what differs from the default** (2026-12-02): `View ▾`, `View:
+  Left ▾`, `View: Together · Left ▾`; the menu spells the choices out ("In the limits chart", "Left
+  of the limit"). "All · Together · Left" was cryptic, and the default said nothing the legends
+  don't. Replaces the label "saying what's shown" (One controls row, below).
+- **The legend on one line where it fits** (2026-12-02): shorter names once it's crowded (Week,
+  Session, Fable: the end labels say 7d and 5h), other accounts' budgets as "Earlier budget" (by
+  account name with several; the budget's size on hover), "Extra usage: none this week" in grey at
+  the end, and the note on how a budget and extra usage differ behind an ⓘ at its end, on hover
+  (it took two lines under every such chart for something read once). It wraps to a second line
+  (other accounts, then the note) where it doesn't fit. Replaces the legend row per account and the
+  caption under the chart (the shared $ chart, below). Renders show the ⓘ, not its text.
+- **5 h limit hits in Day, Week and Month: ticks along the bottom** (2026-12-02), as in the long
+  view, with a count above days with several. Orange dots at 100% crowded the week's own line there
+  once the week reached its limit.
+- **Ranges: Day · Week · Month · Long view** (2026-12-02; the budget's Day · Month · Per day · Long
+  view): "Weeks" beside "Month" read as one more period, not the long view, and differed by plan.
+  The long view's title says which ("Recent weeks", or months for a budget). Replaces Weeks /
+  Months in "named by its period" (below), which still holds for Month.
+
 ## History and estimates
 
-- **The budget graph's running total is named by its period** (2026-11-24): Month / Per day / Months (Week for
-  a weekly budget), like the limits graph's Week / Weeks. "Total" didn't say of what, and "This month" would be
+- **The budget graph's running total is named by its period** (2026-11-24): Month / Per day (Week for
+  a weekly budget), like the limits graph's Week; the long view is "Long view" since 2026-12-02 (Popup). "Total" didn't say of what, and "This month" would be
   wrong after stepping back to an earlier month with ‹.
 
 - **History is kept without a time limit** (2026-11-19), so past weeks and months can be looked back at.
@@ -223,10 +255,10 @@ options that were ruled out, so they aren't tried again.
   usage (see "Extra usage sent without utilization"), and no account with both a budget and a
   session has been seen, so the code was removed the same day. If one turns up: not the session in
   the $ chart on a second axis (where $ and % lines cross means nothing).
-- **One controls row: `View: All · Separate ▾` and one range switch** (2026-12-02). There were
+- **One controls row: `View ▾` and one range switch** (2026-12-02). There were
   rows of account chips, a layout choice and a range switch per chart, which got in each other's
   way. Now one small Menu (accounts with checkmarks, the extra usage choices, Carry over), its label
-  saying what's shown, and the range switch on the same row for every chart shown. Each chart keeps
+  saying what differs from the default (first what's shown: `View: All · Separate`; see Popup), and the range switch on the same row for every chart shown. Each chart keeps
   its ‹ › title and legend. Not one switch where the ranges don't line up (Day · Week · Weeks beside
   Day · Month · Per day · Months: a Pro/Max plan next to a budget, or extra usage under the 5h/7d
   chart): those charts keep a switch each. With one account and no extra usage there's no menu, and
@@ -283,8 +315,8 @@ options that were ruled out, so they aren't tried again.
   account is picked on its own. Other accounts' extra usage stays in their own view. With the extra
   usage in the limits chart (Together), the budgets follow it there, each as % of its own budget,
   as the session and week lines are % of theirs (so any currency): a thin line in the extra usage's
-  neutral ink (both are money), named "… budget (% of $2,000)", the amount in the hover, and a
-  caption that a budget counts all usage. Not a $ chart of their own beside it: then the old and the
+  neutral ink (both are money), named "Earlier budget" (first "… budget (% of $2,000)"; see Popup),
+  the amount in the hover, and a note that a budget counts all usage (behind the legend's ⓘ). Not a $ chart of their own beside it: then the old and the
   new money were in two places. Other accounts' names get a legend row of their own (a budget's
   name doesn't fit beside four lines).
 - **A 5 h limit hit's tick is as tall as it was blocked** (2026-12-02), from 3% of the chart for a

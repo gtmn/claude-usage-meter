@@ -31,6 +31,19 @@ public struct Money: Equatable {
         return f.string(from: NSNumber(value: amount)) ?? String(format: "%.\(exponent)f \(currency)", amount)
     }
 
+    /// The popup's amounts: whole units with grouping once the limit is $1,000 or more ("$0 of
+    /// $4,000 · $4,000 left"), where cents are noise; cents below that ("$12.40 of $50.00").
+    /// Rounded to the nearest unit, so used and left add up to the limit ($413 + $1,587).
+    public func formatted(whole: Bool) -> String {
+        guard whole else { return formatted }
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.numberStyle = .currency
+        f.currencyCode = currency
+        f.maximumFractionDigits = 0
+        return f.string(from: NSNumber(value: amount.rounded())) ?? "\(Int(amount.rounded())) \(currency)"
+    }
+
     /// Whole units, for tight spaces like the menu bar: "$306", "€1000", "CHF 50". No thousands
     /// separator: it only takes room, and a budget stays in four digits.
     public var wholeUnits: String {
@@ -289,6 +302,52 @@ public struct UsageWindow: Equatable {
             return String(format: "Lasts until the reset — on track for about %.0f%%", (end / 5).rounded() * 5)
         }
         return "Lasts until the reset"
+    }
+
+    /// The popup's one line under a bar (2026-12-02): what the outlook says when it says something,
+    /// and the reset once ("Limit reached · resets tomorrow 04:59", "On track for about 45% · resets
+    /// 20:09", "Resets 20:09"). A runout already names its reset ("8 h before Saturday's reset"), so
+    /// it's left as it is. `sameResetAs`: the row above resets at the same time ("the week"), said
+    /// instead of the time again. The CLI keeps `outlook` and its own reset line.
+    public func popupLine(now: Date = Date(), asOf: Date? = nil, calendar: Calendar = .current,
+                          sameResetAs: String? = nil) -> String {
+        guard let reset = resetsAt else { return "" }
+        let assumed = resetIsAssumed ? " (assumed)" : ""
+        let resets = sameResetAs.map { "resets with \($0)" }
+            ?? "resets \(Self.shortReset(reset, now: now, calendar: calendar, monthly: spend != nil))\(assumed)"
+        func joined(_ s: String) -> String { s + " · " + resets }
+        let text = outlook(now: now, asOf: asOf, calendar: calendar)
+        if percent >= 100 || (spend?.limitReached ?? false) {
+            guard spend == nil else { return joined("Budget used up") }
+            if sameResetAs == nil, HumanTime.dayName(reset, now: now, calendar: calendar) == "today" {
+                return "Limit reached · resets \(HumanTime.clock(reset, calendar.timeZone)), in \(HumanTime.exactSpan(reset.timeIntervalSince(now)))"
+            }
+            return joined("Limit reached")
+        }
+        if text.hasPrefix("Runs out") { return text }
+        if text.hasPrefix("At that pace it may be used up by now") { return joined("At that pace it may be used up by now") }
+        if text.hasPrefix("At "), text.hasSuffix(" by the reset") { return joined(String(text.dropLast(" by the reset".count))) }
+        if text.hasPrefix("At ") { return text }   // "At last week's pace: runs out Friday"
+        if text == "Too early to project" { return joined(text) }
+        if text.hasPrefix("Lasts until the reset — on track") {
+            return joined("On track" + text.dropFirst("Lasts until the reset — on track".count))
+        }
+        return resets.prefix(1).uppercased() + resets.dropFirst()
+    }
+
+    /// "20:09" today, "tomorrow 04:59", "Sat 17:23" within the week, "5 Dec 17:23" after that; a
+    /// monthly limit by its day ("1 Jan"), as its reset falls around midnight.
+    static func shortReset(_ d: Date, now: Date, calendar: Calendar, monthly: Bool) -> String {
+        let f = DateFormatter(); f.locale = HumanTime.en; f.timeZone = calendar.timeZone
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: d)).day ?? 0
+        if monthly { f.dateFormat = days < 7 ? "EEE d MMM" : "d MMM"; return f.string(from: d) }
+        let clock = HumanTime.clock(d, calendar.timeZone)
+        switch days {
+        case 0: return clock
+        case 1: return "tomorrow \(clock)"
+        case 2...6: f.dateFormat = "EEE"; return "\(f.string(from: d)) \(clock)"
+        default: f.dateFormat = "d MMM"; return "\(f.string(from: d)) \(clock)"
+        }
     }
 }
 

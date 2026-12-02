@@ -30,12 +30,13 @@ the settings, how the app gets its data, installing, and the command-line reader
   at that pace (`1.5d left`), or how long before the reset that is (`3d early`). Times are rounded: half days from a day on (`1.5d`),
   whole hours below, and minutes under an hour for the 5h session only.
 - **Popup**, per limit:
-  - usage bar with a pace marker (how much of the window has passed)
-  - for the $ budget: the amount used, the budget and what's left,
-    e.g. *$412.80 used of $2,000.00 · $1,587.20 left*
-  - an outlook line, e.g. *Lasts until the reset — on track for about 45%*,
-    or in money for the budget, *Lasts until the reset — on track for about $1,240*
-  - reset time
+  - usage bar with a pace marker (how much of the window has passed; hover for the % expected by now)
+  - for the $ budget: the amount used, the budget and what's left, e.g. *$12.40 used of $50.00 ·
+    $37.60 left*; without cents from a $1,000 limit (*$413 used of $2,000 · $1,587 left*)
+  - one line: the outlook where it says something, and the reset once, e.g. *On track for about
+    45% · resets 20:09*, *Limit reached · resets tomorrow 04:59*, *Runs out Saturday morning, 8 h
+    before Saturday's reset*, or only *Resets 20:09* (at 0%). A limit that resets with the one above
+    says so (*resets with the week*: Fable's week and the all-models week). Hover for the full date.
 - **The budget's reset date** isn't part of the usage data. The app takes the real one from
   the [status-line snapshot](#optional-claude-code-status-line) when you've set that up (Claude Code
   passes it as `rate_limits.spend_limit`, along with the period: monthly, weekly or daily).
@@ -49,13 +50,13 @@ the settings, how the app gets its data, installing, and the command-line reader
   three choices for it:
   - **Extra usage: In the limits chart** (Together) makes it a neutral line (light grey in dark mode, dark grey in light) in the
     5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
-    flat at 100% shows as money being spent. Day and Week only; Weeks leaves it out. The line starts
+    flat at 100% shows as money being spent. Day and Week only; the long view leaves it out. The line starts
     where the spending did; with none in the day or week shown, the legend says "Extra usage: none
     this week" instead. **In a chart of its own** (Separate, the default) keeps its own graph; a day
     or month with none says "Extra usage: none this month ($50 limit)" instead of a flat line at $0.
   - **Extra usage shows: Left of the limit** counts it down from the limit instead of up from $0
     (labels "$38 left · $12 used", the projection "≈ $0 left"); **Used** is the default. Day and
-    Month (and the line in the limits chart); Per day and Months stay what was spent.
+    Month (and the line in the limits chart); Per day and the long view stay what was spent.
   - **Extra usage in: % of the limit or $**: its own graph is in $ and the line in the limits chart
     in % unless you pick the other; in % the axis and labels are shares of the limit, in $ the line
     in the limits chart is labelled in money ("Extra $12", legend "Extra ($50 = 100%)"). Per day stays
@@ -67,16 +68,16 @@ the settings, how the app gets its data, installing, and the command-line reader
   - on an Enterprise/Team seat, money spent across the budget period, with a dashed
     projection to the reset (and the budget line once the curve gets near it): **Month** (or
     **Week** for a weekly budget). Switch to **Day** for one day, **Per day** for a bar per local day (each
-    bar is that day's Day total; Claude's own usage page counts UTC days), or **Months** for the
+    bar is that day's Day total; Claude's own usage page counts UTC days), or **Long view** for the
     totals of recent months.
   - on Pro/Max, the 5h and 7d percentages this week (from the last weekly reset to the next), plus a
     line for a model's own weekly limit (Fable) when the plan has one, with a
     dashed projection of the weekly limit to 100% or to the reset, matching the outlook line. Without
     a 7d limit (a session and Fable's weekly one), the week runs from Fable's reset to its next, and
-    **Weeks** pages through Fable's weeks.
+    **Long view** pages through Fable's weeks.
   - **Month** (with extra usage in the limits chart): extra usage's month, 1st to 1st, with the
     session, the weekly lines (each hour's highest point), extra usage and its dashed projection,
-    and other accounts' budgets. **Per day** and **Months** are only on extra usage's own graph: they
+    and other accounts' budgets. **Per day** and **Long view** are only on extra usage's own graph: they
     show what each day or month spent.
   - hover over it for the time and value at any point
   - **‹ ›** step back through earlier weeks (or budget months) as far as the history goes; click
@@ -89,13 +90,13 @@ the settings, how the app gets its data, installing, and the command-line reader
     amount used from what it was at 00:00, on a scale that fits the day, with what the day added
     beside the title ("+$16.20") and a dashed line where the budget reset. No projection: the
     budget's runs to its reset, not to midnight.
-  - **Weeks** (or **Months**) switches to the long view: the weekly % (or the money spent) as one
+  - **Long view** switches to the long view (*Recent weeks*, or months for a budget): the weekly % (or the money spent) as one
     line over several periods, a dashed line at each reset with its date, and what each period
     reached labelled just before its reset (an orange point where it ran out or reached the
     budget). Hover for the time, the value, the period's dates and when it ran out. Eight weeks
     (six months) at a time; ‹ › page through older ones.
-  - **5h limit hits**: each time the 5h session reached 100% is an orange point on the session line
-    in the week (or month) view, and an orange tick along the bottom of the long view, where each
+  - **5h limit hits**: each time the 5h session reached 100% is an orange tick along the bottom, in
+    the week (or month) view with a count above days with several, and in the long view, where each
     period's label counts them (`5h ×3`). A tick is taller the longer that hit blocked the session,
     up to a whole 5 hours. Hover for when it was hit and how long it was blocked until the session
     reset ("at least" when the Mac was asleep around the reset, or for history older than 60 days,
@@ -105,26 +106,30 @@ the settings, how the app gets its data, installing, and the command-line reader
     account for good, so the earlier history shows as the new account's; **Keep separate** if you
     switch between accounts. With **All**, kept-apart accounts share the charts, a line each and
     never added up: every account with a $ budget is in one $ chart (the signed-in account blue,
-    others ochre, each with its own faint budget line; a bar each per day; a line each in Months),
+    others ochre, each with its own faint budget line; a bar each per day; a line each in the long view),
     and every Pro/Max account in one % chart (others' lines thinner and lighter in the same
     colours). The signed-in account's extra usage (in a chart of its own) joins the $ chart beside
     other accounts' budgets in its currency, its legend saying which line is extra usage and which a
     budget: extra usage is only what went past the plan's limits, a budget is all usage, so they're
     never added up. There it's always money used; Left and % apply to its graph on its own (pick the
     account in the View menu). With extra usage **In the limits chart**, other accounts' budgets go
-    there too, each as % of its own budget (a thin neutral line, "Earlier budget (% of $2,000)"; the
-    hover gives the amount), instead of a $ chart under their name. The legend says which line is whose and the hover gives each account's number. An
+    there too, each as % of its own budget (a thin neutral line, "Earlier budget", or named by account
+    with several; its size on hover over the legend, the amount in the chart's hover), instead of a $
+    chart under their name. The legend fits on one line where it can (shorter names: Week, Session,
+    Fable), with *Extra usage: none this week* in grey at the end, and an ⓘ whose hover says how a
+    budget and extra usage differ. The legend says which line is whose and the hover gives each account's number. An
     account that isn't signed in shows as it was when last seen: no projection. A chart the
     signed-in account isn't in is named by the account that leads it ("last seen 1 Dec, 23:05").
     Budgets in another currency get their own charts. The numbers at the top and the menu bar are
     always the signed-in account's.
-  - **View** (above the charts, with more than one account or with extra usage): `View: All · Separate ▾`
-    says what's shown (with **Left** when extra usage counts down). Its menu picks the accounts (**All**,
+  - **View** (above the charts, with more than one account or with extra usage): `View ▾`, or with
+    what differs from the default (All, extra usage in a chart of its own, Used, the chart's own unit)
+    `View: Left ▾`, `View: Together · Left ▾`. Its menu picks the accounts (**All**,
     or one account's charts alone), how extra usage shows (above), and **Carry over into …**, which joins an
     account to the signed-in one later on, also after Keep separate. **Separate** in the settings
     (**Accounts**, shown once one is carried over) undoes it. Carrying over is only offered between
     accounts with the same kind of limit (two $ budgets, or two Pro/Max plans). The range switch on
-    the right of that row (Day · Month · Per day · Months, or Day · Week · Weeks) changes every chart
+    the right of that row (Day · Month · Per day · Long view, or Day · Week · Month · Long view) changes every chart
     shown; ‹ › stays each chart's own. Where the charts don't share their ranges (a Pro/Max plan
     beside a $ budget, or Pro/Max extra usage under the 5h/7d chart), each chart keeps its own switch.
   - on an Enterprise seat with a 5h session (and a model's weekly limit) instead of a budget, its $
