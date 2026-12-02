@@ -183,6 +183,11 @@ options that were ruled out, so they aren't tried again.
   a projection here), get no end labels in the % chart (they landed on the signed-in account's),
   and are named by the legend and the hover. A long view spans every account's periods, each
   labelled from its own.
+- **Carrying over can be done later and undone** (2026-12-02): **Carry over** beside an account
+  picked on its own, **Separate** in the settings' Accounts row. Nothing is lost either way: the
+  periods stay in `accounts.json`, a carry-over is one entry. Only offered between accounts with the
+  same kind of limit: carried into an account of another kind, the history would be there but not
+  drawn (a budget account's charts don't show a week).
 - **A budget sent only as `spend`** (2026-12-02): some Enterprise seats send `spend` and a 5-hour session
   but no `extra_usage` object. The budget becomes the usual `extra_usage` window, so its history goes on
   under the same key. Before, the app dropped it and showed only the session.

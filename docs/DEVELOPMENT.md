@@ -52,6 +52,8 @@ $APP --render-preview $S/popup-enterprise-daily.png enterprise daily
 $APP --render-preview $S/popup-pro-max-extra.png extra amount
 $APP --render-preview $S/popup-accounts.png accounts panel          # two made-up accounts, different kinds
 $APP --render-preview $S/popup-accounts-same.png accounts=same      # two of the same kind, sharing the charts
+$APP --render-preview $S/popup-accounts-picked.png accounts=same account=2   # one picked: Carry over
+$APP --render-preview $S/popup-accounts-carried.png accounts=same carried panel   # Separate in the settings
 $APP --render-preview $S/popup-pro-max-fable.png fable
 $APP --render-preview $S/settings-pro-max.png settings extra
 $APP --render-preview $S/settings-enterprise.png settings enterprise amount

@@ -200,6 +200,10 @@ struct UsagePanel: View {
             if settingsShown {
                 Divider()
                 MenuBarSettings(model: model)
+                if !model.carriedAccounts.isEmpty {
+                    Divider()
+                    CarriedAccountsRow(model: model)
+                }
                 Divider()
                 appRow
             }
@@ -501,8 +505,10 @@ struct AccountSwitchRow: View {
                 .font(.system(size: 11))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Carry it over") { model.carryOverAccount(account) }
-                    .help("Moved to this account for good: show the earlier history as this account's")
+                if model.canCarryOver(account) {
+                    Button("Carry it over") { model.carryOverAccount(account) }
+                        .help("Moved to this account for good: show the earlier history as this account's")
+                }
                 Button("Keep separate") { model.keepAccountSeparate() }
                     .help("Switching between accounts: keep each one's history apart")
             }
@@ -513,6 +519,27 @@ struct AccountSwitchRow: View {
     private static let time: DateFormatter = {
         let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = "d MMM, HH:mm"; return f
     }()
+}
+
+/// Accounts carried over to another one, each with a button to make its history its own again.
+struct CarriedAccountsRow: View {
+    @ObservedObject var model: UsageModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Accounts").font(.system(size: 12, weight: .semibold))
+            ForEach(model.carriedAccounts, id: \.account) { a in
+                HStack {
+                    Text("\(a.name): part of \(a.into)").font(.system(size: 11))
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button("Separate") { model.separateAccount(a.account) }
+                        .controlSize(.small)
+                        .help("Show \(a.name)'s history on its own again, apart from \(a.into)'s")
+                }
+            }
+        }
+    }
 }
 
 struct SignInRow: View {

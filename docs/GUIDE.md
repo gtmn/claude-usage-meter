@@ -85,7 +85,10 @@ the settings, how the app gets its data, installing, and the command-line reader
     lighter in the same colours). The legend says which line is whose and the hover gives each
     account's number. An account that isn't signed in shows as it was when last seen: no projection.
     A chart the signed-in account isn't in is named by the account that leads it ("last seen 1 Dec,
-    23:05"). Pick an account above the charts to see its own charts alone. Budgets in another
+    23:05"). Pick an account above the charts to see its own charts alone; there **Carry over**
+    joins it to the signed-in account later on, also after Keep separate. **Separate** in the
+    settings (**Accounts**, shown once one is carried over) undoes it. Carrying over is only offered
+    between accounts with the same kind of limit (two $ budgets, or two Pro/Max plans). Budgets in another
     currency get their own charts. The numbers at the top and the menu bar are always the
     signed-in account's.
   - on an Enterprise seat with both a budget and a 5h session, the budget comes first (**Monthly

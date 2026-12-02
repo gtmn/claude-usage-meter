@@ -19,6 +19,7 @@ struct HistoryChart: View {
     /// Which accounts' charts show: "all", or one account. Only the popup; the menu bar and the
     /// numbers above are always the signed-in account's.
     @ViewState private var shown = "all"
+    @Environment(\.previewAccount) private var previewAccount
 
     var body: some View {
         if let s = model.snapshot {
@@ -30,10 +31,13 @@ struct HistoryChart: View {
             let others = model.otherAccounts.enumerated().sorted {
                 ($0.element.kind == myKind ? 0 : 1, $0.offset) < ($1.element.kind == myKind ? 0 : 1, $1.offset)
             }.map(\.element)
-            let pick = others.isEmpty || !([me] + others.map(\.id)).contains(shown) ? "all" : shown
+            let chips = ["all", me] + others.map(\.id)
+            let wanted = previewAccount.flatMap { chips.indices.contains($0) ? chips[$0] : nil } ?? shown
+            let pick = others.isEmpty || !chips.dropFirst().contains(wanted) ? "all" : wanted
             VStack(alignment: .leading, spacing: 12) {
                 if !others.isEmpty {
-                    ModeSwitch(mode: $shown,
+                    // Shows what's displayed (an account no longer there falls back to All).
+                    ModeSwitch(mode: Binding(get: { pick }, set: { shown = $0 }),
                                options: [("all", "All"), (me, Self.short(model.accountName ?? "This account"))]
                                    + others.map { ($0.id, Self.short(Self.name($0))) })
                 }
@@ -51,7 +55,10 @@ struct HistoryChart: View {
                 ForEach(others) { a in
                     if pick == a.id || (pick == "all" && !SharedCharts.shares(a, with: s, among: others)) {
                         VStack(alignment: .leading, spacing: 6) {
-                            AccountHeading(name: Self.name(a), detail: "last seen " + Self.seen.string(from: a.lastSeen))
+                            // Picked on its own: it can be carried over here too, not only from the switch note.
+                            AccountHeading(name: Self.name(a), detail: "last seen " + Self.seen.string(from: a.lastSeen),
+                                           carryOver: pick == a.id && model.canCarryOver(a.id) ? { model.carryOverAccount(a.id) } : nil,
+                                           into: model.accountName ?? "this account")
                             AccountCharts(snapshot: a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true)
                         }
                     }
@@ -151,10 +158,19 @@ private struct SharedCharts: View {
 private struct AccountHeading: View {
     let name: String
     let detail: String
+    /// Carries this account over to the signed-in one (shown when it's picked on its own).
+    var carryOver: (() -> Void)? = nil
+    var into = "this account"
     var body: some View {
         HStack(spacing: 6) {
             Text(name).font(.system(size: 11, weight: .semibold))
             Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+            if let carryOver {
+                Spacer()
+                Button("Carry over", action: carryOver)
+                    .controlSize(.small)
+                    .help("Moved to \(into) for good: show this history as \(into)'s. Undo it in the settings below.")
+            }
         }
     }
 }
@@ -412,7 +428,13 @@ struct PreviewBudgetModeKey: EnvironmentKey { static let defaultValue: String? =
 /// For `--render-preview … overview` and `back=N`: the overview bars, or a period N back.
 struct PreviewChartScaleKey: EnvironmentKey { static let defaultValue: String? = nil }
 struct PreviewBackKey: EnvironmentKey { static let defaultValue: Int? = nil }
+/// Renders: which account chip is picked (0 is All, 1 the signed-in account, 2 the next…).
+struct PreviewAccountKey: EnvironmentKey { static let defaultValue: Int? = nil }
 extension EnvironmentValues {
+    var previewAccount: Int? {
+        get { self[PreviewAccountKey.self] }
+        set { self[PreviewAccountKey.self] = newValue }
+    }
     var previewChartScale: String? {
         get { self[PreviewChartScaleKey.self] }
         set { self[PreviewChartScaleKey.self] = newValue }

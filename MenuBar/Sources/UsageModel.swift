@@ -301,9 +301,35 @@ final class UsageModel: ObservableObject {
         return (other.id, other.name, other.lastSeen)
     }
 
+    /// Whether `account`'s history can join the signed-in one's: only with the same kind of limit
+    /// (both a $ budget, or both session and weekly limits). Otherwise its history would be there
+    /// but not drawn: the signed-in account's charts only show the limits it has.
+    func canCarryOver(_ account: String) -> Bool {
+        guard let s = snapshot, let other = otherAccounts.first(where: { $0.id == account })?.snapshot else { return false }
+        func limits(_ x: UsageSnapshot) -> Bool { x.window("five_hour") != nil || x.window("seven_day") != nil }
+        return (s.hasOwnBudget && other.hasOwnBudget) || (!s.hasOwnBudget && !other.hasOwnBudget && limits(s) && limits(other))
+    }
+
     func carryOverAccount(_ account: String) {
-        guard let me = accountLog.current?.account else { return }
+        guard canCarryOver(account), let me = accountLog.current?.account else { return }
         accountLog.carryOver(account, into: me)
+        accountsChanged()
+    }
+
+    /// Accounts carried over to another one, with both names, for undoing it.
+    var carriedAccounts: [(account: String, name: String, into: String)] {
+        accountLog.carriedOver.keys.sorted().map { a in
+            let name = accountLog.periods.last { $0.account == a }?.name
+                ?? (a == AccountLog.earlier ? "Earlier account" : "Another account")
+            let owner = accountLog.owner(a)
+            let into = accountLog.periods.last { $0.account == owner }?.name ?? "this account"
+            return (a, name, into)
+        }
+    }
+
+    /// Undoes a carry-over: the account's history is its own again.
+    func separateAccount(_ account: String) {
+        accountLog.separate(account)
         accountsChanged()
     }
 
