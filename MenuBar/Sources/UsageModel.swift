@@ -30,12 +30,13 @@ extension UsageSnapshot {
         let now = Date(), reset = Spend.assumedReset(after: now)
         let start = Spend.utc.date(byAdding: .month, value: -1, to: reset)!
         let elapsed = now.timeIntervalSince(start) / reset.timeIntervalSince(start)
-        let used: Int64 = over ? Int64(200000 * min(max(elapsed * 1.3, 0.2), 0.95)) : 41280
+        let used: Int64 = CommandLine.arguments.first { $0.hasPrefix("used=") }.flatMap { Int64($0.dropFirst(5)) }
+            ?? (over ? Int64(200000 * min(max(elapsed * 1.3, 0.2), 0.95)) : 41280)
         let spend = Spend(used: Money(minor: used, exponent: 2, currency: "USD"),
                           limit: Money(minor: 200000, exponent: 2, currency: "USD"))
         return UsageSnapshot(source: .oauth, capturedAt: Date(), windows: [
             UsageWindow(key: "extra_usage", percent: spend.percent, resetsAt: Spend.assumedReset(after: Date()),
-                        spend: spend, resetIsAssumed: false),
+                        spend: spend, resetIsAssumed: CommandLine.arguments.contains("assumed")),
         ])
     }
 
@@ -46,7 +47,7 @@ extension UsageSnapshot {
         let s = sample
         return UsageSnapshot(source: s.source, capturedAt: s.capturedAt, windows: s.windows + [
             UsageWindow(key: "extra_usage", percent: spend.percent, resetsAt: Spend.assumedReset(after: Date()),
-                        spend: spend, resetIsAssumed: false),
+                        spend: spend, resetIsAssumed: CommandLine.arguments.contains("assumed")),
         ])
     }
 

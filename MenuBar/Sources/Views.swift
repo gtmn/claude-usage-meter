@@ -440,29 +440,74 @@ struct WindowRow: View {
             }
             PaceBar(percent: window.percent, pace: window.expectedPercent(now: now), tint: tint)
                 .padding(.vertical, 2)
-            if let spend = window.spend {
-                // No cents once the limit is $1,000 or more ("$0 of $4,000").
-                let whole = spend.limit.amount >= 1000
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(spend.used.formatted(whole: whole)).font(.system(size: 13, weight: .semibold))
-                    Text("used of \(spend.limit.formatted(whole: whole))").font(.system(size: 11)).foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(spend.remaining.formatted(whole: whole)) left").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                .monospacedDigit()
-            }
-            // One line: the outlook where it says something, and the reset once; the full date and
-            // why a reset is assumed in its hover.
             // Time used (a setting): grey also after an orange warning, which it isn't part of.
             let time = showTimeUsed ? window.expectedPercent(now: now).map { "\(Int($0.rounded()))% of time" } : nil
-            let line = window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs)
-            if !line.isEmpty || time != nil {
-                (Text(line).foregroundStyle(runsOut ? Color.orange : Color.secondary)
-                 + Text(time.map { line.isEmpty ? $0 : " · " + $0 } ?? "").foregroundStyle(Color.secondary))
-                    .font(.system(size: 11))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .helpIfAny(window.resetsAt.map { ([caption($0)] + (resetHelp.isEmpty ? [] : [resetHelp])).joined(separator: "\n") } ?? "")
+            if let spend = window.spend {
+                // The reset on the amounts' line where it fits ("$0 used of $4,000 · resets 1 Jan*"),
+                // the outlook (and time used) below; else as before, the reset on the line below.
+                // Between the amounts: the reset and time used where both fit, else time used alone
+                // (the reset goes below), measured on that line alone (the outlook below may wrap).
+                let reset = window.popupReset(now: now)
+                let both = [reset, time].compactMap { $0 }
+                if reset != nil, Self.fits(spend, both) {
+                    amounts(spend, between: both)
+                    outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs, resetShown: false), time: nil)
+                } else if let time, Self.fits(spend, [time]) {
+                    amounts(spend, between: [time])
+                    outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: nil)
+                } else {
+                    amounts(spend, between: [])
+                    outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
+                }
+                if window.resetIsAssumed {
+                    // Short: why and until when in its hover.
+                    Text("* Assumed: not in the usage data")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                        .helpIfAny(resetHelp)
+                }
+            } else {
+                outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
             }
+        }
+    }
+
+    /// The amounts' line with the reset fits the popup's width (356 pt less its padding): measured
+    /// with the fonts it's drawn in, 8 pt between the two sides at least.
+    static func fits(_ spend: Spend, _ between: [String]) -> Bool {
+        let whole = spend.limit.amount >= 1000
+        func width(_ s: String, _ font: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
+        let small = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        let used = width(spend.used.formatted(whole: whole), .monospacedDigitSystemFont(ofSize: 13, weight: .semibold))
+        let middle = width("used of \(spend.limit.formatted(whole: whole))" + between.map { " · " + $0 }.joined(), small)
+        let left = width("\(spend.remaining.formatted(whole: whole)) left", small)
+        // 20 pt to spare: SwiftUI draws these a little wider than NSString measures them.
+        return used + 4 + middle + 8 + left + 20 <= UsagePanel.width - 2 * UsagePanel.padding
+    }
+
+    /// "$12.40 used of $50.00 · resets 1 Jan* … $37.60 left"; no cents once the limit is $1,000 or more.
+    private func amounts(_ spend: Spend, between: [String]) -> some View {
+        let whole = spend.limit.amount >= 1000
+        let extras = between.map { " · " + $0 }.joined()
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(spend.used.formatted(whole: whole)).font(.system(size: 13, weight: .semibold))
+            Text("used of \(spend.limit.formatted(whole: whole))" + extras).font(.system(size: 11)).foregroundStyle(.secondary)
+                .helpIfAny(between.isEmpty ? "" : window.resetsAt.map { ([caption($0)] + (resetHelp.isEmpty ? [] : [resetHelp])).joined(separator: "\n") } ?? "")
+            Spacer(minLength: 8)
+            Text("\(spend.remaining.formatted(whole: whole)) left").font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .monospacedDigit()
+    }
+
+    /// One line: the outlook where it says something, and the reset once; the full date and why a
+    /// reset is assumed in its hover.
+    @ViewBuilder private func outlookLine(_ line: String, time: String?) -> some View {
+        if !line.isEmpty || time != nil {
+            (Text(line).foregroundStyle(runsOut ? Color.orange : Color.secondary)
+             + Text(time.map { line.isEmpty ? $0 : " · " + $0 } ?? "").foregroundStyle(Color.secondary))
+                .font(.system(size: 11))
+                .fixedSize(horizontal: false, vertical: true)
+                .helpIfAny(window.resetsAt.map { ([caption($0)] + (resetHelp.isEmpty ? [] : [resetHelp])).joined(separator: "\n") } ?? "")
         }
     }
 

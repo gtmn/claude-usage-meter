@@ -169,6 +169,18 @@ check("popup: tomorrow", line(UsageWindow(key: "five_hour", percent: 0, resetsAt
 check("popup: same reset as the row above", line(UsageWindow(key: "seven_day_fable", percent: 20, resetsAt: thu), same: "the week"),
       "On track for about 50% · resets with the week")
 check("popup: no reset, no line", line(UsageWindow(key: "seven_day", percent: 30, resetsAt: nil)), "")
+check("popup: reset on the amounts' line, outlook alone below",
+      UsageWindow(key: "seven_day", percent: 20, resetsAt: thu).popupLine(now: now, calendar: cal, resetShown: false), "On track for about 50%")
+check("popup: nothing below when it only said the reset",
+      UsageWindow(key: "seven_day", percent: 0, resetsAt: thu).popupLine(now: now, calendar: cal, resetShown: false), "")
+let dec1 = at("2026-12-01 00:00")
+func budget(_ used: Int64, assumed: Bool) -> UsageWindow {
+    let spend = Spend(used: Money(minor: used, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
+    return UsageWindow(key: "extra_usage", percent: spend.percent, resetsAt: dec1, spend: spend, resetIsAssumed: assumed)
+}
+check("popup: an assumed reset is marked for the footnote", budget(41280, assumed: true).popupReset(now: now, calendar: cal), "resets 1 Dec*")
+check("popup: a confirmed one isn't", budget(41280, assumed: false).popupReset(now: now, calendar: cal), "resets 1 Dec")
+check("popup: a runout marks its assumed reset", budget(160000, assumed: true).popupLine(now: now, calendar: cal).hasSuffix("reset*") ? "marked" : budget(160000, assumed: true).popupLine(now: now, calendar: cal), "marked")
 check("popup: whole units from $1,000", Money(minor: 400000, exponent: 2, currency: "USD").formatted(whole: true), "$4,000")
 check("popup: nearest unit, so used and left add up", [Money(minor: 41280, exponent: 2, currency: "USD"), Money(minor: 158720, exponent: 2, currency: "USD")]
       .map { $0.formatted(whole: true) }.joined(separator: " + "), "$413 + $1,587")

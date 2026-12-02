@@ -32,8 +32,12 @@ the settings, how the app gets its data, installing, and the command-line reader
 - **Popup**, per limit:
   - usage bar with a pace marker (how much of the window has passed; hover for both numbers, *20% used, 62% of the time gone:
     under pace*)
-  - for the $ budget: the amount used, the budget and what's left, e.g. *$12.40 used of $50.00 ·
-    $37.60 left*; without cents from a $1,000 limit (*$413 used of $2,000 · $1,587 left*)
+  - for the $ budget: the amount used, the budget and what's left, with the reset between them where it
+    fits, e.g. *$12.40 used of $50.00 · resets 1 Jan … $37.60 left*; without cents from a $1,000 limit
+    (*$413 used of $2,000 · resets 1 Jan … $1,587 left*). With **Time used** on, *· 6% of time* goes
+    there too; if both don't fit, the time stays and the reset moves to the line below. An assumed reset
+    is marked *resets 1 Jan\** with a footnote, *\* Assumed: not in the usage data* (hover for why), both
+    gone once the real date is known.
   - one line: the outlook where it says something, and the reset once, e.g. *On track for about
     45% · resets 20:09*, *Limit reached · resets tomorrow 04:59*, *Runs out Saturday morning, 8 h
     before Saturday's reset*, or only *Resets 20:09* (at 0%). A limit that resets with the one above
@@ -42,9 +46,9 @@ the settings, how the app gets its data, installing, and the command-line reader
 - **The budget's reset date** isn't part of the usage data. The app takes the real one from
   the [status-line snapshot](#optional-claude-code-status-line) when you've set that up (Claude Code
   passes it as `rate_limits.spend_limit`, along with the period: monthly, weekly or daily).
-  Without it, the app assumes 00:00 UTC on the 1st of each month and marks the date *(assumed)*,
+  Without it, the app assumes 00:00 UTC on the 1st of each month and marks the date with \* and a footnote,
   until it sees a reset happen: the amount falling between two fetches within 20 minutes of
-  00:00 UTC on the 1st confirms the date. A fall at any other time brings *(assumed)* back.
+  00:00 UTC on the 1st confirms the date. A fall at any other time brings the \* back.
 - **Pro/Max with extra usage turned on:** the same $ amounts appear as an *Extra usage*
   row below the 5h and 7d limits, with its own graph under the 5h/7d one (recorded only:
   Claude Code's logs can't tell which activity was paid extra). Its labels say what's left of the

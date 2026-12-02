@@ -310,21 +310,23 @@ public struct UsageWindow: Equatable {
     /// it's left as it is. `sameResetAs`: the row above resets at the same time ("the week"), said
     /// instead of the time again. The CLI keeps `outlook` and its own reset line.
     public func popupLine(now: Date = Date(), asOf: Date? = nil, calendar: Calendar = .current,
-                          sameResetAs: String? = nil) -> String {
+                          sameResetAs: String? = nil, resetShown: Bool = true) -> String {
         guard let reset = resetsAt else { return "" }
-        let assumed = resetIsAssumed ? " (assumed)" : ""
+        let assumed = resetIsAssumed ? "*" : ""
         let resets = sameResetAs.map { "resets with \($0)" }
             ?? "resets \(Self.shortReset(reset, now: now, calendar: calendar, monthly: spend != nil))\(assumed)"
-        func joined(_ s: String) -> String { s + " · " + resets }
+        func joined(_ s: String) -> String { resetShown ? s + " · " + resets : s }
         let text = outlook(now: now, asOf: asOf, calendar: calendar)
         if percent >= 100 || (spend?.limitReached ?? false) {
             guard spend == nil else { return joined("Budget used up") }
-            if sameResetAs == nil, HumanTime.dayName(reset, now: now, calendar: calendar) == "today" {
+            if sameResetAs == nil, resetShown, HumanTime.dayName(reset, now: now, calendar: calendar) == "today" {
                 return "Limit reached · resets \(HumanTime.clock(reset, calendar.timeZone)), in \(HumanTime.exactSpan(reset.timeIntervalSince(now)))"
             }
             return joined("Limit reached")
         }
-        if text.hasPrefix("Runs out") { return text }
+        // A runout names its reset ("the 1 Jan reset"): marked there when it's assumed.
+        if text.hasPrefix("Runs out") { return text + (resetIsAssumed && text.hasSuffix("reset") ? "*" : "") }
+        if !resetShown, text == "Lasts until the reset" { return "" }
         if text.hasPrefix("At that pace it may be used up by now") { return joined("At that pace it may be used up by now") }
         if text.hasPrefix("At "), text.hasSuffix(" by the reset") { return joined(String(text.dropLast(" by the reset".count))) }
         if text.hasPrefix("At ") { return text }   // "At last week's pace: runs out Friday"
@@ -332,7 +334,12 @@ public struct UsageWindow: Equatable {
         if text.hasPrefix("Lasts until the reset — on track") {
             return joined("On track" + text.dropFirst("Lasts until the reset — on track".count))
         }
-        return resets.prefix(1).uppercased() + resets.dropFirst()
+        return resetShown ? resets.prefix(1).uppercased() + resets.dropFirst() : ""
+    }
+
+    /// "resets 1 Jan*" for the amounts line ("*": assumed, see the footnote).
+    public func popupReset(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        resetsAt.map { "resets " + Self.shortReset($0, now: now, calendar: calendar, monthly: spend != nil) + (resetIsAssumed ? "*" : "") }
     }
 
     /// "20:09" today, "tomorrow 04:59", "Sat 17:23" within the week, "5 Dec 17:23" after that; a

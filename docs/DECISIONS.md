@@ -157,6 +157,14 @@ options that were ruled out, so they aren't tried again.
   "resets with the week" (Fable's week and the all-models week, 04:59 and 05:00). The CLI and the
   status line keep `outlook` and their own reset line (`popupLine` is the popup's). Amounts lose
   their cents from a $1,000 limit ("$0 of $4,000 · $4,000 left"), where they're noise.
+- **A $ limit's reset between its amounts, an assumed one footnoted** (2026-12-02): "$413 used of
+  $2,000 · resets 1 Jan* … $1,587 left", the outlook alone below, so a budget row has two lines,
+  not three. "Resets 1 Jan (assumed)" didn't fit there: a * and a one-line footnote ("* Assumed: not
+  in the usage data", the reason in its hover) while it's assumed, nothing once confirmed. Time used
+  goes between the amounts too; when both don't fit, it stays and the reset moves below (a runout
+  names its reset already, marked "reset*"). Whether it fits is measured with NSString in the
+  fonts it's drawn in, 20 pt to spare (SwiftUI draws a little wider): `ViewThatFits` measured the
+  outlook below too, which may wrap, so it always picked the fallback.
 - **The View menu's label says only what differs from the default** (2026-12-02): `View ▾`, `View:
   Left ▾`, `View: Together · Left ▾`; the menu spells the choices out ("In the limits chart", "Left
   of the limit"). "All · Together · Left" was cryptic, and the default said nothing the legends

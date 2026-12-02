@@ -78,6 +78,8 @@ With `extra`, the View menu's extra usage choices: `charts=together` (or `separa
 shows, `shows=left` (or `used`) for counting down from the limit, `unit=percent` (or `money`) for its
 amounts. With `accounts` the other account is budget-only, so its budget shares the $ chart with the
 extra usage (in last month: `back=1`). `month` shows the limits chart's Month (with `charts=together`).
+`assumed` for a budget's reset not known (the \* and its footnote), `used=163800` for a budget's amount
+used in cents (long amounts), `timeused` for Time used under each bar.
 The menu bar's extra usage: `extrashow=off|used|always` (default with `extra`: always),
 `extracounts=left`, and its own look: `extrastyle=bars|compact|dots|icon|text` (default: the limits'),
 `extranumber=percent|amount|off`, `extraprojection=on|off`, `extraahead=off|points|left|early` and
