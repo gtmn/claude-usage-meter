@@ -169,7 +169,7 @@ options that were ruled out, so they aren't tried again.
   account's currency. A switch asks once whether to carry the earlier account over (a permanent
   move) or keep it separate (switching back and forth). Log estimates only use Claude Code
   activity from while the signed-in account was signed in. Each chart keeps its own ‹ ›: a month
-  and a week don't step together.
+  and a week don't step together (the range is shared since the controls row, below; ‹ › isn't).
 - **Accounts share charts by unit, a line each** (2026-12-02), not one block per account: seeing
   the old and the new account's spending side by side is the point. Budgets share a $ chart (in
   dollars, not %: $500 and $2,000 budgets give % of different limits), session and weekly limits
@@ -188,7 +188,36 @@ options that were ruled out, so they aren't tried again.
   week) beside the session, the slow limit beside the fast one as on Pro/Max. Separate (the default,
   so the money and other accounts' budgets stay in view) is a $ chart and a session chart without
   the budget line, so nothing shows twice. Not the session in the $ chart on a second axis: with $
-  on one side and % on the other, where lines cross means nothing.
+  on one side and % on the other, where lines cross means nothing. Its ranges: below.
+- **One controls row: `View: All · Together ▾` and one range switch** (2026-12-02). There were
+  three rows (account chips, the seat's layout, a range switch per chart), and the account and the
+  layout got in each other's way: All with Together left out an earlier budget-only account, whose
+  budget was only ever in the $ chart. Now the accounts and the layout are independent and always
+  combined: the layout applies to every budget account under All (Together draws other budgets as %
+  of their own, thinner and lighter like other accounts' % lines). One small Menu (accounts with
+  checkmarks, the seat's Charts, Carry over), its label saying what's shown, and the range switch
+  on the same row for every chart shown. Each chart keeps its ‹ › title and legend. Not one switch
+  where the ranges don't line up (Day · Week · Weeks beside Day · Month · Per day · Months: a Pro/Max
+  plan next to a budget, or Pro/Max extra usage): those charts keep a switch each. Pro/Max accounts
+  share a % chart of their own for the same reason, not the seats' one. With one account and no
+  seat there's no menu, and the chart looks as before. Carry over moved from a button beside a
+  picked account into the menu: it's rare, and the menu lists every account it's offered for.
+  Renders without a window (ImageRenderer) can't draw a Menu: they draw its label as text.
+- **A seat's ranges are the budget's: Day · Month · Per day · Months** (2026-12-02), in every
+  layout, not Day/Week (a seat has no week), so Separate's two charts follow one switch. Month is
+  the budget's period: the budget's % and the session over it, the session drawn from each hour's
+  highest point (a month of 10-minute points is too many to hover). Per day puts two bars side by
+  side, both in %: how much of the budget was used **by the end of that day**, not what that day
+  spent. A day's spending is a few % of a monthly budget, beside a session that reaches 100%: on
+  one scale those bars are slivers, and two scales in one chart is what was ruled out for the $
+  chart. The day's amount is in the hover. Months: Together labels what each month's budget
+  reached, with the 5 h hits as ticks. Session's Months shows the session's highest point per day
+  as thin bars: what a month "reached" is about 100% every time, and as a line the daily highs
+  zigzag down to 0% on every quiet day.
+- **A 5 h limit hit's tick is as tall as it was blocked** (2026-12-02), from 3% of the chart for a
+  few minutes to 20% for a whole 5-hour session, so a long block stands out; the hover gives the
+  time. History older than 60 days keeps one point per hour, so its hits are mostly "at least" (the
+  reset isn't seen) and their ticks shorter than they were.
 - **Carrying over can be done later and undone** (2026-12-02): **Carry over** beside an account
   picked on its own, **Separate** in the settings' Accounts row. Nothing is lost either way: the
   periods stay in `accounts.json`, a carry-over is one entry. Only offered between accounts with the

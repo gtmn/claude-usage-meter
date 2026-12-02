@@ -14,34 +14,16 @@
    there too).
 3. **Accounts (branch `claude/subscription-account-migration-4c2f42`, not merged or released).** Run it with `MenuBar/dev.sh` first: the first fetch writes `accounts.json` and splits the
    existing history where the plan kind changed (checked read-only on a real history, 2026-12-02).
-   Then check the switch note's two buttons, Carry over on a picked account, Separate in the settings, the
-   All / account chips, the shared $ chart's Per day and Months views, and the Together / Separate / Budget /
-   Session choice with real data. Renders: `docs/DEVELOPMENT.md` (`accounts`, `accounts=same`, `account=N`,
-   `carried`, `charts=…`). Next step after that: merge (fast-forward) and release. Open:
+   Then check the switch note's two buttons, the View menu (accounts, Charts, Carry over into …),
+   Separate in the settings, the shared $ chart's Per day and Months views, and a seat's Month, Per day
+   and Months in each layout with real data, including the real Menu (renders draw only its label).
+   Renders: `docs/DEVELOPMENT.md` (`seat`, `accounts`, `accounts=same`, `account=N`, `carried`,
+   `charts=…`). Next step after that: merge (fast-forward) and release. Open:
    - The menu bar on a seat with a budget and a 5-hour session: its settings still say "Extra usage" for
      the seat's own budget (`extraUsage` is kept as it was, so the budget doesn't drop out of the menu bar).
    - Grey log estimates only fill gaps for budget-only accounts, not for a budget with a 5-hour session.
    - A session-limit cap per $ isn't known: one evening's readings put a full 5-hour session at about
      a three-figure amount of Claude Code use at list price (not in the app).
-
-4. **Chart controls redesign (agreed 2026-12-02, not built).** On the accounts branch, after item 3's checks:
-   - **Accounts and layout independent, always combined.** With All, every layout includes every account:
-     Together (one % chart) also draws other accounts' budgets as % of their own budget (thinner, lighter,
-     like other accounts' % lines); Separate and Budget keep the shared $ chart; Session shows other
-     accounts' sessions. Picking one account shows only it, in the chosen layout.
-   - **Together and Session get Day · Month · Per day · Months** for a seat (budget + 5h session), instead of
-     Day/Week: Month = the budget period with the budget's % and the session sawtooth; Per day = bars side by
-     side per day (share of the budget spent that day, the session's highest point that day); Months = the
-     budget's % per month with each peak labelled and 5h limit hits as ticks (like Pro/Max Weeks). No Week
-     for seats. In Separate both charts follow one range, so the switch shows once.
-   - **One controls row** instead of three (account chips, layout switch, per-chart range switch):
-     `View: All · Together ▾` on the left (a small Menu, label = current choice; sections Accounts with
-     checkmarks, Charts for seats only, and Carry over…), the range switch on the right for all charts shown.
-     Charts keep only their ‹ › title and legend. Exception: a Pro/Max account next to a budget account under
-     All keeps a switch per chart (Day/Week/Weeks vs Day/Month/Per day/Months don't line up).
-   - Files: `MenuBar/Sources/HistoryChart.swift` (`HistoryChart`, `SharedCharts`, `AccountCharts`,
-     `LimitsHistoryChart`, `SeatCharts`), GUIDE and DECISIONS, renders (`live charts=…`, `accounts`,
-     `accounts=same`, `account=N`) light and dark.
 
 ## Ideas (not decided)
 
@@ -64,6 +46,11 @@
   It would also close the gap between a release going out and Homebrew copies hearing about it.
 
 ## Done
+
+- **Chart controls redesign** (2026-12-02, accounts branch): one row with `View: All · Together ▾`
+  and the range switch; accounts and layout independent (All + Together now shows other budgets in
+  %); a seat's charts get Day · Month · Per day · Months; 5 h hit ticks as tall as the block. See
+  DECISIONS (History and estimates).
 
 - **"Sign in…" tried for real** (2026-11-25): Claude Code's refresh token ran out (`loginEnded:
   time_limit`), the dev build showed it signed out, Sign in… opened `claude auth login` in Terminal and new

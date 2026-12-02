@@ -71,33 +71,49 @@ the settings, how the app gets its data, installing, and the command-line reader
     reached labelled just before its reset (an orange point where it ran out or reached the
     budget). Hover for the time, the value, the period's dates and when it ran out. Eight weeks
     (six months) at a time; ‹ › page through older ones.
-  - **5h limit hits** (Pro/Max): each time the 5h session reached 100% is an orange point on the
-    session line in the week view, and an orange tick along the bottom of the long view, where
-    each week's label counts them (`5h ×3`). Hover for when it was hit and how long it was blocked
-    until the session reset ("at least" when the Mac was asleep around the reset).
+  - **5h limit hits**: each time the 5h session reached 100% is an orange point on the session line
+    in the week (or month) view, and an orange tick along the bottom of the long view, where each
+    period's label counts them (`5h ×3`). A tick is taller the longer that hit blocked the session,
+    up to a whole 5 hours. Hover for when it was hit and how long it was blocked until the session
+    reset ("at least" when the Mac was asleep around the reset, or for history older than 60 days,
+    which keeps one point per hour).
   - **Several accounts**: each Claude account keeps its own history. When you sign in to another
     one, the popup says whose the history before was. **Carry it over** if you moved to the new
     account for good, so the earlier history shows as the new account's; **Keep separate** if you
     switch between accounts. With **All**, kept-apart accounts share the charts, a line each and
     never added up: every account with a $ budget is in one $ chart (the signed-in account blue,
     others ochre, each with its own faint budget line; a bar each per day; a line each in Months),
-    and every account with session or weekly limits in one % chart (others' lines thinner and
-    lighter in the same colours). The legend says which line is whose and the hover gives each
-    account's number. An account that isn't signed in shows as it was when last seen: no projection.
-    A chart the signed-in account isn't in is named by the account that leads it ("last seen 1 Dec,
-    23:05"). Pick an account above the charts to see its own charts alone; there **Carry over**
-    joins it to the signed-in account later on, also after Keep separate. **Separate** in the
-    settings (**Accounts**, shown once one is carried over) undoes it. Carrying over is only offered
-    between accounts with the same kind of limit (two $ budgets, or two Pro/Max plans). Budgets in another
-    currency get their own charts. The numbers at the top and the menu bar are always the
-    signed-in account's.
+    and every Pro/Max account in one % chart (others' lines thinner and lighter in the same
+    colours). The legend says which line is whose and the hover gives each account's number. An
+    account that isn't signed in shows as it was when last seen: no projection. A chart the
+    signed-in account isn't in is named by the account that leads it ("last seen 1 Dec, 23:05").
+    Budgets in another currency get their own charts. The numbers at the top and the menu bar are
+    always the signed-in account's.
+  - **View** (above the charts, with more than one account or on a seat): `View: All · Together ▾`
+    says what's shown. Its menu picks the accounts (**All**, or one account's charts alone), how a
+    seat's budget and session show (**Charts**, below), and **Carry over into …**, which joins an
+    account to the signed-in one later on, also after Keep separate. **Separate** in the settings
+    (**Accounts**, shown once one is carried over) undoes it. Carrying over is only offered between
+    accounts with the same kind of limit (two $ budgets, or two Pro/Max plans). The range switch on
+    the right of that row (Day · Month · Per day · Months, or Day · Week · Weeks) changes every chart
+    shown; ‹ › stays each chart's own. Where the charts don't share their ranges (a Pro/Max plan
+    beside a $ budget, or Pro/Max extra usage under the 5h/7d chart), each chart keeps its own switch.
   - on an Enterprise seat with both a budget and a 5h session, the budget comes first (**Monthly
-    budget**), then the session. **Together · Separate · Budget · Session** above the charts picks
-    how they show: **Together** is one chart (Day, Week) with the budget as a line in % of the
-    budget beside the session, the slow limit beside the fast one as the week is on Pro/Max (hover
-    for its amount); **Separate** (the default) a $ chart and a session chart; **Budget** or
-    **Session** just one of them. Only the $ chart has Month, Per day, Months and other accounts'
-    budgets.
+    budget**), then the session. **Charts** in the View menu picks how they show: **Together** is one
+    % chart with the budget as a line in % of the budget beside the session, the slow limit beside
+    the fast one as the week is on Pro/Max (hover for its amount); **Separate** (the default) a $
+    chart and a session chart; **Budget** or **Session** just one of them. Every chart of a seat has
+    **Day · Month · Per day · Months**, Month being the budget's period:
+    - **Month**: the budget's % (Together, with its dashed projection) and the session over the
+      month, with the limit hits.
+    - **Per day**: two bars a day side by side: how much of the budget was used by the end of that
+      day (hover for what the day added) and the session's highest point that day.
+    - **Months**: Together, the budget's % per month with what each month reached; Session (and
+      Separate's session chart), the session's highest point per day as thin bars. Both with the
+      limit hits as ticks, counted per month.
+    The layout applies to every budget account under **All**: in Together the other accounts' budgets
+    (and sessions) are thinner, lighter lines in % of their own budget; Separate and Budget keep the
+    shared $ chart; Session shows the other seats' sessions (a budget-only account has none to show).
 
   Claude's usage data only says "now", so the app records its own history from the first
   time it runs: one point per limit about every 10 minutes (and at every reset), in
