@@ -301,6 +301,12 @@ let savedSession = LastUsage.load(from: lastURL, now: at("2026-11-12 19:00"))
 check("saved numbers keep extra usage without utilization and Fable from its row",
       savedSession?.windows.map(\.key) == ["extra_usage", "five_hour", "seven_day_fable"]
       && savedSession?.window("seven_day_fable")?.percent == 4 && savedSession?.window("extra_usage")?.spend?.used.minor == 1250)
+check("the session's $ fields: nothing while null",
+      (try? UsageReader.parseOAuth(Data(sessionResponse.replacingOccurrences(of: #""resets_at":"2026-11-12T22:00:00Z"}"#,
+          with: #""resets_at":"2026-11-12T22:00:00Z","limit_dollars":null,"used_dollars":null,"remaining_dollars":null}"#).utf8)))?.sessionDollarFields == nil)
+check("…their types once one isn't, never the amounts",
+      (try? UsageReader.parseOAuth(Data(#"{"five_hour":{"utilization":20,"limit_dollars":150.5,"used_dollars":30,"remaining_dollars":null}}"#.utf8)))?.sessionDollarFields
+      == "limit_dollars: number, used_dollars: number, remaining_dollars: null")
 let offResponse = sessionResponse.replacingOccurrences(of: #""is_enabled":true"#, with: #""is_enabled":false"#)
 LastUsage.save(Data(offResponse.utf8), capturedAt: at("2026-11-12 18:00"), to: lastURL)
 check("…and extra usage stays off when it was off", LastUsage.load(from: lastURL, now: at("2026-11-12 19:00"))?.window("extra_usage") == nil)

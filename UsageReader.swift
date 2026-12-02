@@ -387,6 +387,11 @@ public struct UsageSnapshot {
     public var serverIndicator: Any? = nil
     /// `limits[].severity` keyed by window ("five_hour", "seven_day"), e.g. "normal".
     public var severity: [String: String] = [:]
+    /// `five_hour`'s `limit_dollars`, `used_dollars` and `remaining_dollars` as their JSON types
+    /// ("limit_dollars: number, used_dollars: number, remaining_dollars: null"), once any of them
+    /// isn't null: null so far, so their unit isn't known. Types only, never the amounts (the app
+    /// logs this line once, to learn the format).
+    public var sessionDollarFields: String? = nil
 
     public func window(_ key: String) -> UsageWindow? { windows.first { $0.key == key } }
 }
@@ -628,6 +633,7 @@ public final class UsageReader {
         }
         var snap = UsageSnapshot(source: .oauth, capturedAt: now, windows: windows.sorted { $0.key < $1.key })
         if let sev = (root["spend"] as? [String: Any])?["severity"] as? String { snap.severity["extra_usage"] = sev }
+        snap.sessionDollarFields = Self.sessionDollarFields(root)
         snap.serverPace = root["pace"].flatMap { $0 is NSNull ? nil : $0 }
         snap.serverIndicator = root["indicator"].flatMap { $0 is NSNull ? nil : $0 }
         // "weekly_opus" → "seven_day_opus", and so on for any model's weekly limit.
@@ -640,6 +646,25 @@ public final class UsageReader {
             }
         }
         return snap
+    }
+
+    /// See `UsageSnapshot.sessionDollarFields`.
+    static func sessionDollarFields(_ root: [String: Any]) -> String? {
+        guard let fh = root["five_hour"] as? [String: Any] else { return nil }
+        let keys = ["limit_dollars", "used_dollars", "remaining_dollars"]
+        func type(_ v: Any?) -> String {
+            switch v {
+            case nil: return "missing"
+            case is NSNull: return "null"
+            case let n as NSNumber: return CFGetTypeID(n) == CFBooleanGetTypeID() ? "bool" : "number"
+            case is String: return "string"
+            case is [String: Any]: return "object (" + ((v as? [String: Any])?.keys.sorted().joined(separator: ", ") ?? "") + ")"
+            case is [Any]: return "array"
+            default: return "other"
+            }
+        }
+        guard keys.contains(where: { k in fh[k].map { !($0 is NSNull) } ?? false }) else { return nil }
+        return keys.map { "\($0): \(type(fh[$0]))" }.joined(separator: ", ")
     }
 
     /// "seven_day_fable" for a `limits` row of kind "weekly_scoped" scoped to a model ("Fable").

@@ -429,6 +429,8 @@ final class UsageModel: ObservableObject {
         refresh()
     }
 
+    static let sessionDollarsLoggedKey = "loggedSessionDollarFields"
+
     func refresh() {
         // Sample numbers (previews, `--sample`) never fetch: that would replace them with the real
         // ones and overwrite the saved numbers. `persistsHistory` is only set for the real model.
@@ -461,6 +463,11 @@ final class UsageModel: ObservableObject {
             if oauthWhy == nil { signedOut = false; endSignIn(); signInProgress = nil } else if needsSignIn { signedOut = true }
             oauthProblem = oauthWhy.map { signedOut ? Self.signedOutMessage : $0 }
             if let snap {
+                // The session's $ fields have come as null so far: note their format once they don't.
+                if let f = snap.sessionDollarFields, !UserDefaults.standard.bool(forKey: Self.sessionDollarsLoggedKey) {
+                    AppLog.write("five_hour $ fields now sent: \(f)")
+                    UserDefaults.standard.set(true, forKey: Self.sessionDollarsLoggedKey)
+                }
                 recordHistory(snap)
                 updateSeenReset()
                 snapshot = snap.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory)
