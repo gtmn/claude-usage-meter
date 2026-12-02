@@ -2066,28 +2066,18 @@ struct LimitsHistoryChart: View {
         // Legend: a short line key beside each name (identity is never colour alone;
         // the line ends are labelled too).
         // One line where it fits: short names once it's crowded ("Week" for "Week (7 d)"), other
-        // accounts' lines after these, then "Extra usage: none …" in grey and the ⓘ; else two lines.
+        // accounts' lines after these, then the ⓘ; else two lines. Extra usage with none in the range
+        // is simply left out: its row above says $0, as 5h and 7d's numbers are only in their rows.
         let mine = series.map(\.0).filter { !$0.faint }, theirs = series.map(\.0).filter(\.faint)
-        let none = extra != nil && !series.contains(where: { $0.0.key == "extra_usage" })
-            ? "Extra usage: none " + (back > 0 ? (day ? "that day" : month ? "that month" : "that week")
-                                      : day ? "today" : month ? "this month" : weekReset == nil ? "in 7 days" : "this week") : nil
         let info = theirs.contains(where: { $0.budget != nil })
             ? "A budget is all usage; extra usage only what went past the plan's limits. Each in % of its own limit, never added up." : nil
-        let crowded = mine.count + theirs.count + (none == nil ? 0 : 1) > 3
+        let crowded = mine.count + theirs.count > 3
         ViewThatFits(in: .horizontal) {
-            legendRow(mine + theirs, none: none, info: info, brief: crowded)
+            legendRow(mine + theirs, info: info, brief: crowded)
+            legendRow(mine + theirs, info: info, brief: true)
             VStack(alignment: .leading, spacing: 3) {
-                legendRow(mine + theirs, none: nil, info: info, brief: true)
-                if let none { legendRow([], none: none, info: nil, brief: true) }
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                legendRow(mine, none: nil, info: nil, brief: true)
-                legendRow(theirs, none: none, info: info, brief: true)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                legendRow(mine, none: nil, info: nil, brief: true)
-                legendRow(theirs, none: nil, info: info, brief: true)
-                if let none { legendRow([], none: none, info: nil, brief: true) }
+                legendRow(mine, info: nil, brief: true)
+                legendRow(theirs, info: info, brief: true)
             }
         }
         if series.allSatisfy({ $0.1.count < 2 }) {
@@ -2142,10 +2132,9 @@ struct LimitsHistoryChart: View {
         }
     }
 
-    private func legendRow(_ lines: [Line], none: String?, info: String?, brief: Bool) -> some View {
+    private func legendRow(_ lines: [Line], info: String?, brief: Bool) -> some View {
         HStack(spacing: 10) {
             ForEach(lines, id: \.key) { legendEntry($0, brief: brief) }
-            if let none { Text(none).font(.system(size: 10)).foregroundStyle(.tertiary).lineLimit(1) }
             if let info { InfoMark(text: info) }
         }
         .fixedSize()
@@ -2242,9 +2231,11 @@ struct LimitsHistoryChart: View {
         let limitText = extra?.spend.map { currency($0.limit.amount, $0.limit.currency) } ?? ""
         let extraLine = extra != nil
             // Shorter beside a model's line: four names don't fit in one legend row.
-            ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage") + (extraView.percent ? "" : " (\(limitText) = 100%)")
-                                                : (left ? "Extra usage left" : "Extra usage") + (extraView.percent ? " (month)" : " (\(limitText) = 100%)"),
-                    short: left ? "Left" : "Extra", color: ChartInk.ink(scheme), brief: left ? "Extra left" : "Extra usage")] : []
+            // No amount in the name, as for 5h and 7d: its scale ($50 = 100%) is in the entry's hover.
+            ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage")
+                                                : (left ? "Extra usage left" : "Extra usage") + " (month)",
+                    short: left ? "Left" : "Extra", color: ChartInk.ink(scheme), brief: left ? "Extra left" : "Extra usage",
+                    detail: "In % of its \(limitText) monthly limit" + (extraView.percent ? "" : ": \(limitText) = 100%"))] : []
         let lines = [
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor, brief: "Week"),
             Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor, brief: "Session"),

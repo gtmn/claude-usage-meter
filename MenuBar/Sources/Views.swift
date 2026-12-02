@@ -124,7 +124,7 @@ struct MenuBarSettings: View {
                            disabled: style.needsText && !showPercent ? ["off": "Nothing would show in the menu bar: turn on Number first"] : [:])
             }
             row("When ahead", help: "Once a limit is 15+ points ahead of pace (orange). +N: percentage points ahead of pace "
-                + "(% used minus % expected by now, e.g. 52% − 27% = +25). time left: until it runs out at this pace (1.5d left). "
+                + "(% used minus % of the time gone, e.g. 52% − 27% = +25). time left: until it runs out at this pace (1.5d left). "
                 + "early: how long before the reset it runs out (3d early). Half days, whole hours, and minutes only for the 5 h session.") {
                 ModeSwitch(mode: Binding(get: { showAhead ? MenuBarImage.AheadAs(saved: aheadAs).rawValue : "off" },
                                          set: { showAhead = $0 != "off"; if $0 != "off" { aheadAs = $0 } }),
@@ -226,6 +226,7 @@ struct UsagePanel: View {
     static let settingsShownKey = "settingsShown"
     @AppStorage(Updater.enabledKey) private var checkForUpdates = false
     @AppStorage(SignInNotifier.enabledKey) private var notifySignedOut = true
+    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
@@ -280,6 +281,10 @@ struct UsagePanel: View {
     /// The settings' last row: open at login (or how it's opened) and Quit.
     private var appRow: some View {
         VStack(alignment: .leading, spacing: 6) {
+            Toggle("Time used under each bar", isOn: $showTimeUsed)
+                .toggleStyle(.checkbox)
+                .help("How much of each limit's window has gone by (· 62% of time), where the pace tick is. "
+                      + "Off: only in the tick's hover.")
             HStack(spacing: 8) {
                 Toggle("Check for updates", isOn: $checkForUpdates)
                     .toggleStyle(.checkbox)
@@ -405,6 +410,9 @@ struct WindowRow: View {
     var asOf: Date? = nil
     /// The row above resets at the same time: "the week" (see `UsageWindow.popupLine`).
     var sameResetAs: String? = nil
+    /// "· 62% of time" after the line (a setting, off by default: the pace tick shows it).
+    static let timeUsedKey = "popupShowsTimeUsed"
+    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
 
     /// "the week" (or "the session") when `w` resets within two minutes of the row above it, which is
     /// that window: Fable's week resets with the all-models week (04:59 and 05:00).
@@ -445,11 +453,13 @@ struct WindowRow: View {
             }
             // One line: the outlook where it says something, and the reset once; the full date and
             // why a reset is assumed in its hover.
+            // Time used (a setting): grey also after an orange warning, which it isn't part of.
+            let time = showTimeUsed ? window.expectedPercent(now: now).map { "\(Int($0.rounded()))% of time" } : nil
             let line = window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs)
-            if !line.isEmpty {
-                Text(line)
+            if !line.isEmpty || time != nil {
+                (Text(line).foregroundStyle(runsOut ? Color.orange : Color.secondary)
+                 + Text(time.map { line.isEmpty ? $0 : " · " + $0 } ?? "").foregroundStyle(Color.secondary))
                     .font(.system(size: 11))
-                    .foregroundStyle(runsOut ? Color.orange : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .helpIfAny(window.resetsAt.map { ([caption($0)] + (resetHelp.isEmpty ? [] : [resetHelp])).joined(separator: "\n") } ?? "")
             }

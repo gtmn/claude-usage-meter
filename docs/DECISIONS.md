@@ -150,7 +150,9 @@ options that were ruled out, so they aren't tried again.
   said its reset twice, and "Lasts until the reset —" only restated the line below it. Replaces
   "the reset time has its own line" (BACKLOG, Done): the reset is still said once, now on the same
   line; a runout keeps its wording, which names its reset already ("8 h before Saturday's reset").
-  The full date is in the line's hover, "% of time used" in the pace tick's ("expected by now"). A
+  The full date is in the line's hover, the time gone in the pace tick's ("20% used, 62% of the time
+  gone: under pace"; it said "62% expected by now", but there's no expected usage, only the time
+  gone), and after the line with **Time used under each bar** (off by default). A
   limit at 0% says only when it resets; one that resets within two minutes of the row above says
   "resets with the week" (Fable's week and the all-models week, 04:59 and 05:00). The CLI and the
   status line keep `outlook` and their own reset line (`popupLine` is the popup's). Amounts lose
@@ -161,8 +163,9 @@ options that were ruled out, so they aren't tried again.
   don't. Replaces the label "saying what's shown" (One controls row, below).
 - **The legend on one line where it fits** (2026-12-02): shorter names once it's crowded (Week,
   Session, Fable: the end labels say 7d and 5h), other accounts' budgets as "Earlier budget" (by
-  account name with several; the budget's size on hover), "Extra usage: none this week" in grey at
-  the end, and the note on how a budget and extra usage differ behind an ⓘ at its end, on hover
+  account name with several; the budget's size on hover), no amounts in the names (5h and 7d
+  never had theirs there; extra usage's "$50 = 100%" is in its entry's hover), no "Extra usage: none
+  this week" (its row above already says $0), and the note on how a budget and extra usage differ behind an ⓘ at its end, on hover
   (it took two lines under every such chart for something read once). It wraps to a second line
   (other accounts, then the note) where it doesn't fit. Replaces the legend row per account and the
   caption under the chart (the shared $ chart, below). Renders show the ⓘ, not its text.
@@ -272,8 +275,8 @@ options that were ruled out, so they aren't tried again.
   monthly limit would need resets of its own marked. Its line is drawn from the money where recorded
   (`utilization` is rounded up), and only where some was used: extra usage is spent only once a
   limit runs out, so for most of a month it's $0, and a line flat along 0% says nothing and covers
-  the session's. With none in the range it's left out and the legend says "Extra usage: none this
-  week"; otherwise it starts at the last 0% before the spending. Its own chart does the same with a
+  the session's. With none in the range it's left out (the legend said "Extra usage: none this
+  week" until the popup cleanup; its row above says $0); otherwise it starts at the last 0% before the spending. Its own chart does the same with a
   one-line "none this month ($50 limit)" instead of a chart at $0. Never named "Budget".
   Colour: neutral ink, near-white in dark mode (`#d9d9d9`) and near-black in light (`#3a3a3a`). No
   fourth hue stays apart from blue, magenta and Fable's ochre (checked with the dataviz skill's
@@ -304,7 +307,7 @@ options that were ruled out, so they aren't tried again.
 - **Extra usage in % or $, each place's own by default** (2026-12-02). In the limits chart it's in %
   (the chart's unit) and on its own chart in $, unless the View menu says otherwise. In % on its own
   chart the axis is 0–100% of the limit; in $ in the limits chart the line stays on the % scale (it
-  has to share it) and only its labels and hover are money, the legend saying "Extra ($50 = 100%)".
+  has to share it) and only its labels and hover are money, its legend entry's hover saying "$50 = 100%" (the name said it until the popup cleanup).
   Per day stays in $: a day's spending is a sliver of a month's limit.
 - **The signed-in account's extra usage beside earlier budgets: one $ chart** (2026-12-02), when it
   has a chart of its own and the budgets are in its currency: moving from a budget-only account to a

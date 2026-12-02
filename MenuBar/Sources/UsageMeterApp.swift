@@ -156,6 +156,7 @@ enum PreviewRenderer {
             MenuBarImage.ExtraLook.paceKey: previewArg("extrapace=", a).map { $0 != "off" } ?? !a.contains("nopace"),
             UsagePanel.settingsShownKey: a.contains("panel") || a.contains("scene"),   // the whole popup shows its settings open
             Updater.enabledKey: a.contains("update"),
+            WindowRow.timeUsedKey: a.contains("timeused"),
             Key.limits: a.contains("only5h") ? "session" : a.contains("only7d") ? "week" : "both",
             // `beside`: Projection on; `projected`: on, with Number off (the projection in its place).
             Key.projection: a.contains("projected") || a.contains("beside") ? "on" : "off",

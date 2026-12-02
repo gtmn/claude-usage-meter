@@ -26,17 +26,19 @@ the settings, how the app gets its data, installing, and the command-line reader
   the number can be the share used (`21%`) or the money spent so far (`$306`). The popup's settings
   turn on or off the `5h`/`7d` **labels**, the **number**, a **pace tick** where usage
   would be if spread evenly over the window, and, once a limit is 15+ points ahead, the points
-  ahead of pace (`+24`: % used minus % expected by now), the time left until it runs out
+  ahead of pace (`+24`: % used minus % of the window's time gone), the time left until it runs out
   at that pace (`1.5d left`), or how long before the reset that is (`3d early`). Times are rounded: half days from a day on (`1.5d`),
   whole hours below, and minutes under an hour for the 5h session only.
 - **Popup**, per limit:
-  - usage bar with a pace marker (how much of the window has passed; hover for the % expected by now)
+  - usage bar with a pace marker (how much of the window has passed; hover for both numbers, *20% used, 62% of the time gone:
+    under pace*)
   - for the $ budget: the amount used, the budget and what's left, e.g. *$12.40 used of $50.00 ·
     $37.60 left*; without cents from a $1,000 limit (*$413 used of $2,000 · $1,587 left*)
   - one line: the outlook where it says something, and the reset once, e.g. *On track for about
     45% · resets 20:09*, *Limit reached · resets tomorrow 04:59*, *Runs out Saturday morning, 8 h
     before Saturday's reset*, or only *Resets 20:09* (at 0%). A limit that resets with the one above
     says so (*resets with the week*: Fable's week and the all-models week). Hover for the full date.
+    **Time used under each bar** in the settings adds where the pace tick is (*· 62% of time*).
 - **The budget's reset date** isn't part of the usage data. The app takes the real one from
   the [status-line snapshot](#optional-claude-code-status-line) when you've set that up (Claude Code
   passes it as `rate_limits.spend_limit`, along with the period: monthly, weekly or daily).
@@ -51,15 +53,14 @@ the settings, how the app gets its data, installing, and the command-line reader
   - **Extra usage: In the limits chart** (Together) makes it a neutral line (light grey in dark mode, dark grey in light) in the
     5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
     flat at 100% shows as money being spent. Day and Week only; the long view leaves it out. The line starts
-    where the spending did; with none in the day or week shown, the legend says "Extra usage: none
-    this week" instead. **In a chart of its own** (Separate, the default) keeps its own graph; a day
+    where the spending did; with none in the day or week shown, it's left out (its row above says $0). **In a chart of its own** (Separate, the default) keeps its own graph; a day
     or month with none says "Extra usage: none this month ($50 limit)" instead of a flat line at $0.
   - **Extra usage shows: Left of the limit** counts it down from the limit instead of up from $0
     (labels "$38 left · $12 used", the projection "≈ $0 left"); **Used** is the default. Day and
     Month (and the line in the limits chart); Per day and the long view stay what was spent.
   - **Extra usage in: % of the limit or $**: its own graph is in $ and the line in the limits chart
     in % unless you pick the other; in % the axis and labels are shares of the limit, in $ the line
-    in the limits chart is labelled in money ("Extra $12", legend "Extra ($50 = 100%)"). Per day stays
+    in the limits chart is labelled in money ("Extra $12", the legend entry's hover "$50 = 100%"). Per day stays
     in $.
 
   In the menu bar it gets a `$` item of its own next to the 5h/7d one (see [Settings](#settings)):
@@ -116,8 +117,8 @@ the settings, how the app gets its data, installing, and the command-line reader
     there too, each as % of its own budget (a thin neutral line, "Earlier budget", or named by account
     with several; its size on hover over the legend, the amount in the chart's hover), instead of a $
     chart under their name. The legend fits on one line where it can (shorter names: Week, Session,
-    Fable), with *Extra usage: none this week* in grey at the end, and an ⓘ whose hover says how a
-    budget and extra usage differ. The legend says which line is whose and the hover gives each account's number. An
+    Fable), no amounts in the names (as for 5h and 7d), and an ⓘ whose hover says how a budget and
+    extra usage differ. The legend says which line is whose and the hover gives each account's number. An
     account that isn't signed in shows as it was when last seen: no projection. A chart the
     signed-in account isn't in is named by the account that leads it ("last seen 1 Dec, 23:05").
     Budgets in another currency get their own charts. The numbers at the top and the menu bar are
@@ -186,7 +187,7 @@ into a session: *Runs out around 10:52*.
 
 The gear button at the top of the popup shows or hides the settings (open on first start;
 the app remembers when you close them). They sit under the graph: **Menu bar item**, one setting per row,
-**Extra usage item** (with extra usage turned on), then **Open at login**, **Check for updates**, **Notify when signed out** and **Quit** (⌘Q also quits while the popup is open).
+**Extra usage item** (with extra usage turned on), then **Time used under each bar**, **Open at login**, **Check for updates**, **Notify when signed out** and **Quit** (⌘Q also quits while the popup is open).
 Hover over a control to see what it does.
 
 - **Indicator**: Bars, Circle, Dots, Gauge or Off (on a $ budget: Bar and Dot). With Dots or Off the

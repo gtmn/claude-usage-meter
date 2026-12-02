@@ -404,13 +404,14 @@ enum HumanTime {
         return (0...6).contains(days) ? "\(name)'s" : "the \(name)"   // "the 15 Nov reset"
     }
 
-    /// Pace marker tooltip: "Ahead of pace: 41% used, 24% expected by now", with the same
+    /// Pace marker tooltip: "41% used, 24% of the time gone: ahead of pace", with the same
     /// ahead / well ahead rule as the menu bar (`PaceLead`).
     static func paceSummary(used: Double, expected: Double) -> String {
         let lead = PaceLead.points(used: used, expected: expected)
-        let status = PaceLead.wellAhead <= lead ? "Well ahead of pace"
-            : 0 < lead ? "Ahead of pace" : lead == 0 ? "On pace" : "Under pace"
-        return "\(status): \(Int(used.rounded()))% used, \(Int(expected.rounded()))% expected by now"
+        // The tick is how much of the window has gone by, not an expected usage: said as such.
+        let status = PaceLead.wellAhead <= lead ? "well ahead of pace"
+            : 0 < lead ? "ahead of pace" : lead == 0 ? "on pace" : "under pace"
+        return "\(Int(used.rounded()))% used, \(Int(expected.rounded()))% of the time gone: \(status)"
     }
 
     /// "today", "tomorrow", "on Tuesday", "on 1 Dec": the day only, no part of day.
