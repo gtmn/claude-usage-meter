@@ -2,17 +2,11 @@
 
 ## Next
 
-1. **Test the Update button's restart with 0.1.14 → 0.1.15.** 0.1.12 → 0.1.13 installed fine (2026-11-21,
-   "brew upgrade to 0.1.13 exited with 0") but the new copy didn't start: `launchctl kickstart` kept the old
-   code signature (see DECISIONS, Distribution). Fixed with a detached `brew services restart`, which ships in
-   0.1.14; the update *to* 0.1.14 still runs 0.1.13's restart, so run `brew services restart
-   claude-usage-meter` after it. On the next one, check the log for "brew services restart exited with 0"
-   and that the app comes back by itself.
-2. **Test the downloaded copy's Update** (still untested): unpack an older release zip into a scratch folder,
+1. **Test the downloaded copy's Update** (still untested): unpack an older release zip into a scratch folder,
    open that copy, click Update, and check that it replaces itself and reopens as the new version. Also check
    whether its Open at login item still works after the swap (macOS may have recorded the old signature
    there too).
-3. **Accounts, released in 0.2.0 (2026-12-02), still to try by hand.** The first fetch writes
+2. **Accounts, released in 0.2.0 (2026-12-02), still to try by hand.** The first fetch writes
    `accounts.json` and splits the existing history where the plan kind changed (checked read-only on a
    real history). To check with real data: the switch note's two buttons, the View menu (accounts,
    the extra usage choices, Carry over into …; renders draw only its label), Separate in the settings,
@@ -45,6 +39,11 @@
   It would also close the gap between a release going out and Homebrew copies hearing about it.
 
 ## Done
+
+- **The Update button's restart, tried for real** (2026-12-02, 0.2.0 → 0.2.1): "brew upgrade to 0.2.1
+  exited with 0", then a new 0.2.1 process started by itself 14 s later as the Homebrew service;
+  `brew test` passed. The log line "brew services restart exited with 0" turned out to report `date`'s
+  status, not brew's (fixed in 0.2.2, which also writes its time as +01:00 like the other lines).
 
 - **Chart controls redesign** (2026-12-02, accounts branch): one row with `View: All · Separate ▾`
   and the range switch; 5 h hit ticks as tall as the block; extra usage in the 5h/7d chart

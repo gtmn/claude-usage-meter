@@ -153,8 +153,10 @@ final class Updater: ObservableObject {
             // (OS_REASON_CODESIGNING). Unloading ends everything the job started, so the restart
             // runs in a session of its own; this copy just waits to be stopped.
             let log = AppLog.url.path
-            try Self.detach("/bin/sh", ["-c", "\"$0\" services restart claude-usage-meter >/dev/null 2>&1; "
-                + "echo \"$(date +%Y-%m-%dT%H:%M:%S%z) update: brew services restart exited with $?\" >> \"$1\"", brew, log])
+            // The status is kept before `$(date)` runs: read after it, `$?` was date's own 0. The time
+            // as AppLog writes it (+01:00, where date's %z gives +0100).
+            try Self.detach("/bin/sh", ["-c", "\"$0\" services restart claude-usage-meter >/dev/null 2>&1; s=$?; "
+                + "echo \"$(date +%Y-%m-%dT%H:%M:%S%z | sed 's/..$/:&/') update: brew services restart exited with $s\" >> \"$1\"", brew, log])
             try await Task.sleep(for: .seconds(60))
             throw UpdateFailure("\(installed) is installed but didn't start. Run brew services restart claude-usage-meter in Terminal.")
         } else {
