@@ -12,8 +12,7 @@ what was ruled out) and `docs/BACKLOG.md` (what's next).
   version and never install updates; `UsageMeter --check-update` tests the update check.
 - Releasing (`docs/DEVELOPMENT.md`): bump the tap right after the release. Homebrew copies read the version from the tap's
   formula, so they only hear about a release once the formula has it.
-- Public repo: no employer/client names and no `live` renders in commits. Dollar figures and percentages as
-  examples (a limit's size, a session's cost) are fine, made up or not.
+- Public repo: no employer/client names, no real usage numbers or `live` renders in commits.
 - Never print, log or refresh the Claude Code OAuth token; read it only via `/usr/bin/security`.
   No personal data in external requests.
 - Commit as `gtmn <3950572+gtmn@users.noreply.github.com>`; branch, then fast-forward merge; push over SSH.
