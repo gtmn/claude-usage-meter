@@ -12,14 +12,13 @@
    open that copy, click Update, and check that it replaces itself and reopens as the new version. Also check
    whether its Open at login item still works after the swap (macOS may have recorded the old signature
    there too).
-3. **Accounts (branch `claude/subscription-account-migration-4c2f42`, not merged or released).** Run it with `MenuBar/dev.sh` first: the first fetch writes `accounts.json` and splits the
-   existing history where the plan kind changed (checked read-only on a real history, 2026-12-02).
-   Then check the switch note's two buttons, the View menu (accounts, the extra usage choices, Carry
-   over into …), Separate in the settings, the shared $ chart (an earlier budget beside the extra
-   usage) in Day, Month, Per day and Months, and extra usage Together / Separate, Used / Left and % / $
-   with real data, including the real Menu (renders draw only its label). Renders:
-   `docs/DEVELOPMENT.md` (`accounts`, `accounts=same`, `account=N`, `carried`, `charts=…`, `shows=…`,
-   `unit=…`). Next step after that: merge (fast-forward) and release. Open:
+3. **Accounts, released in 0.2.0 (2026-12-02), still to try by hand.** The first fetch writes
+   `accounts.json` and splits the existing history where the plan kind changed (checked read-only on a
+   real history). To check with real data: the switch note's two buttons, the View menu (accounts,
+   the extra usage choices, Carry over into …; renders draw only its label), Separate in the settings,
+   the shared $ chart (an earlier budget beside the extra usage) in Day, Month, Per day and Months,
+   extra usage Together / Separate, Used / Left and % / $, the limits chart's Month and Fable weeks,
+   and the menu bar's extra usage When used / Left. Renders: `docs/DEVELOPMENT.md`. Open:
    - The session's $ cap is in the response: `five_hour` carries `limit_dollars`, `used_dollars` and
      `remaining_dollars` (seen 2026-12-02; not read yet).
 
