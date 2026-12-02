@@ -44,6 +44,8 @@
   exited with 0", then a new 0.2.1 process started by itself 14 s later as the Homebrew service;
   `brew test` passed. The log line "brew services restart exited with 0" turned out to report `date`'s
   status, not brew's (fixed in 0.2.2, which also writes its time as +01:00 like the other lines).
+  Confirmed with 0.2.2 → 0.2.3 (2026-12-03): "brew upgrade to 0.2.3 exited with 0", then "brew services
+  restart exited with 0" with a +01:00 time, and the new copy started by itself; `brew test` passed.
 
 - **Chart controls redesign** (2026-12-02, accounts branch): one row with `View: All · Separate ▾`
   and the range switch; 5 h hit ticks as tall as the block; extra usage in the 5h/7d chart
