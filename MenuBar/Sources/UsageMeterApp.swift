@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day|month] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -106,7 +106,8 @@ enum PreviewRenderer {
             .environment(\.colorScheme, light ? .light : .dark)
             .environment(\.previewHover, previewHoverArg)
             .environment(\.previewBudgetMode, CommandLine.arguments.contains("daily") ? "daily" : nil)
-            .environment(\.previewChartScale, CommandLine.arguments.contains("overview") ? "overview" : CommandLine.arguments.contains("day") ? "day" : nil)
+            .environment(\.previewChartScale, CommandLine.arguments.contains("overview") ? "overview" : CommandLine.arguments.contains("day") ? "day"
+                         : CommandLine.arguments.contains("month") ? "month" : nil)
             .environment(\.previewBack, previewBackArg)
             .environment(\.previewAccount, CommandLine.arguments.first { $0.hasPrefix("account=") }.flatMap { Int($0.dropFirst(8)) })
             .environment(\.previewExtraUsage, previewExtraArg)
@@ -170,7 +171,7 @@ enum PreviewRenderer {
             .environment(\.colorScheme, light ? .light : .dark)
             .environment(\.previewHover, previewHoverArg)
             .environment(\.previewBudgetMode, a.contains("daily") ? "daily" : nil)
-            .environment(\.previewChartScale, a.contains("overview") ? "overview" : a.contains("day") ? "day" : nil)
+            .environment(\.previewChartScale, a.contains("overview") ? "overview" : a.contains("day") ? "day" : a.contains("month") ? "month" : nil)
             .environment(\.previewBack, previewBackArg)
             .environment(\.previewAccount, CommandLine.arguments.first { $0.hasPrefix("account=") }.flatMap { Int($0.dropFirst(8)) })
             .environment(\.previewExtraUsage, previewExtraArg)

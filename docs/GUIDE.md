@@ -71,7 +71,13 @@ the settings, how the app gets its data, installing, and the command-line reader
     totals of recent months.
   - on Pro/Max, the 5h and 7d percentages this week (from the last weekly reset to the next), plus a
     line for a model's own weekly limit (Fable) when the plan has one, with a
-    dashed projection of the weekly limit to 100% or to the reset, matching the outlook line
+    dashed projection of the weekly limit to 100% or to the reset, matching the outlook line. Without
+    a 7d limit (a session and Fable's weekly one), the week runs from Fable's reset to its next, and
+    **Weeks** pages through Fable's weeks.
+  - **Month** (with extra usage in the limits chart): extra usage's month, 1st to 1st, with the
+    session, the weekly lines (each hour's highest point), extra usage and its dashed projection,
+    and other accounts' budgets. **Per day** and **Months** are only on extra usage's own graph: they
+    show what each day or month spent.
   - hover over it for the time and value at any point
   - **‹ ›** step back through earlier weeks (or budget months) as far as the history goes; click
     the title to return to now. Past periods show how they went, without a projection.
@@ -192,7 +198,7 @@ Hover over a control to see what it does.
   limit runs out, and a `$ 0%` item would only take room. **Always** shows it at $0 too; **Off** never.
   - **Extra as**: `%` of its monthly limit or the amount (`$60`).
   - **Extra counts**: **Used** (`$60`, `2%`) or **Left** of the monthly limit (`$37 left`,
-    `98% left`, the projection `→$10 left`). With Left the bar or ring fills with what's left, like a
+    `75% left`, the projection `→$10 left`). With Left the bar or ring fills with what's left, like a
     battery; its colour still follows what's used (red once the limit is reached).
 - **When ahead**: off, or how far ahead once a limit is 15+ points ahead of pace.
 - **Labels** and **Pace tick** (only for Bars and Circle, which have a bar or ring to put it on). On a $ budget there's no Labels setting and no `$` label: one bar

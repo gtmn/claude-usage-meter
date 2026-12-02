@@ -77,7 +77,9 @@ own current numbers and recorded history instead (don't commit those).
 With `extra`, the View menu's extra usage choices: `charts=together` (or `separate`) for where it
 shows, `shows=left` (or `used`) for counting down from the limit, `unit=percent` (or `money`) for its
 amounts. With `accounts` the other account is budget-only, so its budget shares the $ chart with the
-extra usage (in last month: `back=1`).
+extra usage (in last month: `back=1`). `month` shows the limits chart's Month (with `charts=together`).
+The menu bar's extra usage: `extrashow=off|used|always` (default with `extra`: always) and
+`extracounts=left`.
 Renders without `panel`, `settings` or `scene` draw the View menu's label as plain text (ImageRenderer
 can't draw an AppKit menu).
 

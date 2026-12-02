@@ -121,7 +121,7 @@ struct MenuBarSettings: View {
                                    options: MenuBarImage.BudgetAs.allCases.map { ($0.rawValue, $0.name) })
                     }
                     row("Extra counts", help: "Used: what's been spent ($60, 2%). Left: what's left of the monthly "
-                        + "limit ($37 left, 98% left), the bar filling with what's left; its colour still follows what's used.") {
+                        + "limit ($37 left, 75% left), the bar filling with what's left; its colour still follows what's used.") {
                         ModeSwitch(mode: Binding(get: { extraCounts == "left" ? "left" : "used" }, set: { extraCounts = $0 }),
                                    options: [("used", "Used"), ("left", "Left")])
                     }

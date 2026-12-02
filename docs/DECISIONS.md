@@ -236,6 +236,14 @@ options that were ruled out, so they aren't tried again.
   only where a line runs up through a period (Day, Month, the limits chart's line): Per day is what
   each day spent, and Months' line would just be upside down. Not for budgets: their labels stay as
   they were (the outlook line already says when a budget runs out).
+- **The limits chart's ranges: a model's week, and Month with extra usage** (2026-12-02). Without a 7 d
+  limit (a session and Fable's weekly limit), Week was "the last 7 days" and Weeks missing: the week
+  now follows Fable's reset, and Weeks pages Fable's weeks in its ochre. With extra usage in the chart
+  (Together), Month is extra usage's month: the lines from each hour's highest point, the hits smaller,
+  and extra usage's projection (none with Left, whose line runs the other way). Not Per day or Months
+  there: those are money views (what each day, each month spent); in % of a monthly limit beside a
+  session at 100% they'd be slivers, and two scales in one chart was ruled out. They stay on extra
+  usage's own chart (Separate).
 - **Extra usage in % or $, each place's own by default** (2026-12-02). In the limits chart it's in %
   (the chart's unit) and on its own chart in $, unless the View menu says otherwise. In % on its own
   chart the axis is 0–100% of the limit; in $ in the limits chart the line stays on the % scale (it
