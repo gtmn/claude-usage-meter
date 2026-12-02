@@ -12,6 +12,17 @@
    open that copy, click Update, and check that it replaces itself and reopens as the new version. Also check
    whether its Open at login item still works after the swap (macOS may have recorded the old signature
    there too).
+3. **Accounts (branch `claude/subscription-account-migration-4c2f42`, three commits, not merged or
+   released).** Run it with `MenuBar/dev.sh` first: the first fetch writes `accounts.json` and splits the
+   existing history where the plan kind changed (checked read-only on a real history, 2026-12-02).
+   Then check the switch note's two buttons, the All / account chips, and the shared $ chart's Per day and
+   Months views with real data. Open:
+   - The menu bar on a seat with a budget and a 5-hour session: its settings still say "Extra usage" for
+     the seat's own budget (`extraUsage` is kept as it was, so the budget doesn't drop out of the menu bar).
+   - No way to undo **Carry it over** in the app yet (`AccountLog.separate` exists, no button).
+   - Grey log estimates only fill gaps for budget-only accounts, not for a budget with a 5-hour session.
+   - A session-limit cap per $ isn't known: one evening's readings put a full 5-hour session at about
+     a three-figure amount of Claude Code use at list price (not in the app).
 
 ## Ideas (not decided)
 
