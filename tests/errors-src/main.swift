@@ -40,7 +40,8 @@ for (name, e, want) in [("expired", UsageError.tokenExpired(Date()) as Error, tr
 print("claude command:", LoginNudge.claudePath() ?? "not found")
 func expect(_ name: String, _ ok: Bool) { if !ok { nudgeFailures += 1 }; print(ok ? "ok  " : "FAIL", name) }
 expect("the log line names the command", LoginNudge.Outcome.exited(0).description == "claude mcp list exited with 0")
-let logURL = FileManager.default.temporaryDirectory.appendingPathComponent("usagemeter-log-test/UsageMeter.log")
+// A folder of its own per run: two worktrees running the tests at once shared one and broke each other's log.
+let logURL = FileManager.default.temporaryDirectory.appendingPathComponent("usagemeter-log-test-\(UUID().uuidString)/UsageMeter.log")
 try? FileManager.default.removeItem(at: logURL)
 AppLog.write("first", to: logURL); AppLog.write("second", to: logURL)
 let logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
