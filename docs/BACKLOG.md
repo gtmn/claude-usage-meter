@@ -19,8 +19,10 @@
    the shared $ chart (an earlier budget beside the extra usage) in Day, Month, Per day and Months,
    extra usage Together / Separate, Used / Left and % / $, the limits chart's Month and Fable weeks,
    and the menu bar's extra usage When used / Left. Renders: `docs/DEVELOPMENT.md`. Open:
-   - The session's $ cap is in the response: `five_hour` carries `limit_dollars`, `used_dollars` and
-     `remaining_dollars` (seen 2026-12-02; not read yet).
+   - The session's $ cap: `five_hour` has `limit_dollars`, `used_dollars` and `remaining_dollars`, but
+     they arrive as null (checked 2026-12-02, twice). The app logs their types once one of them has a
+     value ("five_hour $ fields now sent: …" in `~/Library/Logs/UsageMeter.log`, never the amounts);
+     then build the session row's "$… of $…" from that format.
 
 ## Ideas (not decided)
 
