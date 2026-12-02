@@ -180,8 +180,8 @@ into a session: *Runs out around 10:52*.
 ## Settings
 
 The gear button at the top of the popup shows or hides the settings (open on first start;
-the app remembers when you close them). They sit under the graph: **Menu bar item**, one setting per row, then
-**Open at login**, **Check for updates**, **Notify when signed out** and **Quit** (⌘Q also quits while the popup is open).
+the app remembers when you close them). They sit under the graph: **Menu bar item**, one setting per row,
+**Extra usage item** (with extra usage turned on), then **Open at login**, **Check for updates**, **Notify when signed out** and **Quit** (⌘Q also quits while the popup is open).
 Hover over a control to see what it does.
 
 - **Indicator**: Bars, Circle, Dots, Gauge or Off (on a $ budget: Bar and Dot). With Dots or Off the
@@ -193,20 +193,30 @@ Hover over a control to see what it does.
 - **Projection**: off or on: where each limit is heading at its reset (`→35%`, `→140%` when it runs
   out first), after the number, or on a second line beside a single bar or ring. With **Number** off
   it takes the number's place, and the number shows until there's a projection (early in a window, or at 100%).
-- **Extra usage** (with extra usage turned on): a `$` item beside the limits. **When used** (the
-  default) shows it from the first cent spent this month until the monthly reset: it stays at $0 until a
-  limit runs out, and a `$ 0%` item would only take room. **Always** shows it at $0 too; **Off** never.
-  - **Extra as**: `%` of its monthly limit or the amount (`$60`).
-  - **Extra counts**: **Used** (`$60`, `2%`) or **Left** of the monthly limit (`$37 left`,
-    `75% left`, the projection `→$10 left`). With Left the bar or ring fills with what's left, like a
-    battery; its colour still follows what's used (red once the limit is reached).
 - **When ahead**: off, or how far ahead once a limit is 15+ points ahead of pace.
 - **Labels** and **Pace tick** (only for Bars and Circle, which have a bar or ring to put it on). On a $ budget there's no Labels setting and no `$` label: one bar
   needs no label, and the amount (`$306`) has its own `$`.
 
+**Extra usage item** (Pro/Max with extra usage turned on): a `$` item beside the limits, with its own settings.
+Colours, Labels, Pace tick and When ahead are the limits' item's, so the two still read as one.
+
+- **Show**: **When used** (the default) shows it from the first cent spent this month until the monthly
+  reset: it stays at $0 until a limit runs out, and a `$ 0%` item would only take room. **Always** shows
+  it at $0 too; **Off** never.
+- **Indicator**: **Same** as the limits' item (the default), or its own Bar, Circle, Dot, Gauge or Off,
+  e.g. the limits as Dots and extra usage as a bar.
+- **Number**: `%` of its monthly limit, the amount (`$60`) or off (the bar or ring alone).
+- **Counts**: **Used** (`$60`, `2%`) or **Left** of the monthly limit (`$37 left`, `75% left`, the
+  projection `→$10 left`). With Left the bar or ring fills with what's left, like a battery; its colour
+  still follows what's used (red once the limit is reached).
+- **Projection**: where it's heading at the monthly reset (`→$16`); with Number off, in the number's place.
+
+With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'
+Number and Projection; the update copies them, so it looks the same until you change it.
+
 | Pro / Max | Enterprise / Team |
 |---|---|
-| <img src="screenshots/settings-pro-max.png" width="356" alt="Menu bar item settings, one per row: Indicator Bars, Circle, Dots, Gauge or Off; Colours Colour, Alerts or Mono; Limits Both, 5h or 7d; Number % or Off; Projection Off or On; Extra usage Off, When used or Always, then Extra as % or Amount and Extra counts Used or Left; When ahead Off, +N, time left or early; checkboxes Labels and Pace tick"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
+| <img src="screenshots/settings-pro-max.png" width="356" alt="Menu bar item settings, one per row: Indicator Bars, Circle, Dots, Gauge or Off; Colours Colour, Alerts or Mono; Limits Both, 5h or 7d; Number % or Off; Projection Off or On; When ahead Off, +N, time left or early; checkboxes Labels and Pace tick; then Extra usage item: Show Off, When used or Always; Indicator Same, Bar, Circle, Dot, Gauge or Off; Number %, Amount or Off; Counts Used or Left; Projection Off or On"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
 
 **Updates.** With **Check for updates** on, a newer version shows under the popup's title, with
 what's new and an **Update** button that installs it the way your copy came. A Homebrew copy

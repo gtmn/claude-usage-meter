@@ -4,6 +4,7 @@ MenuBar/build/
 /tests/outlook
 /tests/errors
 /tests/history
+/tests/menubar
 
 # macOS
 .DS_Store

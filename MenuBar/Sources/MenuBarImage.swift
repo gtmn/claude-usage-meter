@@ -158,6 +158,37 @@ enum MenuBarImage {
         }
     }
 
+    /// The extra usage item's own look (Pro/Max), set apart from the limits' item: its Indicator
+    /// ("same" follows the limits'), its number (%, the amount or off) and its Projection. Colours,
+    /// Labels, the pace tick and When ahead stay shared, so the two items still read as one.
+    enum ExtraLook {
+        static let styleKey = "menuBarExtraStyle", numberKey = "menuBarExtraNumber", projectionKey = "menuBarExtraProjection"
+        /// The Indicator choices: Same, then the limits' own.
+        static var styles: [(String, String)] { [("same", "Same")] + Style.allCases.map { ($0.rawValue, $0.name(single: true)) } }
+        static var numbers: [(String, String)] { BudgetAs.allCases.map { ($0.rawValue, $0.name) } + [("off", "Off")] }
+        static func style(saved: String, main: Style) -> Style { saved == "same" || saved.isEmpty ? main : Style(saved: saved) }
+        static func number(saved: String) -> String { saved == "off" ? "off" : BudgetAs(saved: saved).rawValue }
+        /// The limits' options with the extra item's number and projection.
+        static func options(_ main: Options, number: String, projection: String) -> Options {
+            var o = main
+            o.percent = Self.number(saved: number) != "off"
+            o.budgetAs = BudgetAs(saved: number)
+            o.projection = Projection(saved: projection)
+            return o
+        }
+        /// Until 0.2.1 the extra usage item followed the limits' Number (Off hid its number too), took
+        /// "Extra as" from the budget's `menuBarBudgetAs`, and followed their Projection: copied once, so
+        /// nothing changes on the update.
+        static func migrate(_ d: UserDefaults) {
+            guard d.object(forKey: numberKey) == nil else { return }
+            let percent = d.object(forKey: Options.Key.percent) as? Bool ?? true
+            d.set(percent ? BudgetAs(saved: d.string(forKey: Options.Key.budgetAs) ?? "").rawValue : "off", forKey: numberKey)
+            if d.object(forKey: projectionKey) == nil {
+                d.set(Projection(saved: d.string(forKey: Options.Key.projection) ?? "").rawValue, forKey: projectionKey)
+            }
+        }
+    }
+
     /// Pro/Max: which limits the menu bar shows (the popup and graph always show all of them).
     /// A chosen limit the account doesn't have falls back to what it has.
     enum Limits: String, CaseIterable {
@@ -441,8 +472,10 @@ enum MenuBarImage {
     }
 
     /// The item for the chosen style, with Pro/Max extra usage (`extra`) as a second item beside
-    /// it: there's no room for a third row in the menu bar's height.
-    static func item(style: Style, rows: [Row], rings: [Row], extra: Row?, options o: Options) -> NSImage? {
+    /// it: there's no room for a third row in the menu bar's height. The extra item has its own
+    /// `extraStyle` and `extraOptions` (see ExtraLook), the limits' by default.
+    static func item(style: Style, rows: [Row], rings: [Row], extra: Row?, options o: Options,
+                     extraStyle: Style? = nil, extraOptions: Options? = nil) -> NSImage? {
         let (rows, rings) = (o.limits.pick(rows), o.limits.pick(rings))
         let paceDots = style == .dots && !o.stale   // stale: one red dot instead (below)
         let main = style == .compact && !rings.isEmpty ? makeCompact(rings: rings, options: o)
@@ -451,11 +484,13 @@ enum MenuBarImage {
             : !rows.isEmpty ? make(rows: rows, options: o) : nil
         guard let main else { return nil }
         let whole: NSImage
-        if o.extra, let extra {
-            let extraItem = style == .compact ? makeCompact(rings: [extra], options: o)
-                : style == .dots || style == .text || style == .icon
-                    ? makeDots(rows: [extra], options: o, dots: paceDots, gauge: style == .icon)
-                : make(rows: [extra], options: o)
+        let (es, eo) = (extraStyle ?? style, extraOptions ?? o)
+        // Dots or Off with no number and no projection would be an empty item: left out.
+        if o.extra, let extra, !(es.needsText && !eo.percent && eo.projection == .off) {
+            let extraItem = es == .compact ? makeCompact(rings: [extra], options: eo)
+                : es == .dots || es == .text || es == .icon
+                    ? makeDots(rows: [extra], options: eo, dots: es == .dots && !o.stale, gauge: es == .icon)
+                : make(rows: [extra], options: eo)
             whole = beside(main, extraItem)
         } else {
             whole = main

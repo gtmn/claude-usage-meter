@@ -15,6 +15,9 @@ struct MenuBarLabel: View {
     @AppStorage(MenuBarImage.Options.Key.budgetAs) private var budgetAs = MenuBarImage.BudgetAs.percent.rawValue
     @AppStorage(MenuBarImage.ExtraShow.key) private var extraShow = MenuBarImage.ExtraShow.used.rawValue
     @AppStorage(MenuBarImage.ExtraShow.countsKey) private var extraCounts = "used"
+    @AppStorage(MenuBarImage.ExtraLook.styleKey) private var extraStyle = "same"
+    @AppStorage(MenuBarImage.ExtraLook.numberKey) private var extraNumber = MenuBarImage.BudgetAs.percent.rawValue
+    @AppStorage(MenuBarImage.ExtraLook.projectionKey) private var extraProjection = MenuBarImage.Projection.off.rawValue
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -28,9 +31,12 @@ struct MenuBarLabel: View {
                                            limits: MenuBarImage.Limits(saved: limits),
                                            projection: MenuBarImage.Projection(saved: projection),
                                            stale: model.isStale())
+        let mainStyle = MenuBarImage.Style(saved: style)
         Group {
-            if let image = MenuBarImage.item(style: MenuBarImage.Style(saved: style), rows: model.menuBarRows(),
-                                             rings: model.compactRings(), extra: model.extraRow(left: extraCounts == "left"), options: options) {
+            if let image = MenuBarImage.item(style: mainStyle, rows: model.menuBarRows(),
+                                             rings: model.compactRings(), extra: model.extraRow(left: extraCounts == "left"), options: options,
+                                             extraStyle: MenuBarImage.ExtraLook.style(saved: extraStyle, main: mainStyle),
+                                             extraOptions: MenuBarImage.ExtraLook.options(options, number: extraNumber, projection: extraProjection)) {
                 // Old numbers (signed out, or no fetch working) are faded inside `item`.
                 Image(nsImage: image)
             } else {
@@ -55,6 +61,9 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.Options.Key.budgetAs) private var budgetAs = MenuBarImage.BudgetAs.percent.rawValue
     @AppStorage(MenuBarImage.ExtraShow.key) private var extraShow = MenuBarImage.ExtraShow.used.rawValue
     @AppStorage(MenuBarImage.ExtraShow.countsKey) private var extraCounts = "used"
+    @AppStorage(MenuBarImage.ExtraLook.styleKey) private var extraStyle = "same"
+    @AppStorage(MenuBarImage.ExtraLook.numberKey) private var extraNumber = MenuBarImage.BudgetAs.percent.rawValue
+    @AppStorage(MenuBarImage.ExtraLook.projectionKey) private var extraProjection = MenuBarImage.Projection.off.rawValue
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -65,6 +74,7 @@ struct MenuBarSettings: View {
             Text("Menu bar item").font(.system(size: 11, weight: .semibold))
             // Combinations that would leave the menu bar item empty (nothing to click) are greyed out.
             let style = MenuBarImage.Style(saved: menuBarStyle)
+            let extraLook = MenuBarImage.ExtraLook.style(saved: extraStyle, main: style)
             let projectionOn = MenuBarImage.Projection(saved: projection) == .on
             let empty = "Nothing would show in the menu bar: turn on Number or Projection first"
             row("Indicator") {
@@ -109,24 +119,6 @@ struct MenuBarSettings: View {
                            options: MenuBarImage.Projection.allCases.map { ($0.rawValue, $0.name) },
                            disabled: style.needsText && !showPercent ? ["off": "Nothing would show in the menu bar: turn on Number first"] : [:])
             }
-            if snapshot?.extraUsage != nil {
-                row("Extra usage", help: "Your extra usage as its own $ item next to the 5h and 7d one. When used: from "
-                    + "the first cent this month until the monthly reset (it stays at $0 until a limit runs out). Always: also at $0.") {
-                    ModeSwitch(mode: Binding(get: { MenuBarImage.ExtraShow(saved: extraShow).rawValue }, set: { extraShow = $0 }),
-                               options: MenuBarImage.ExtraShow.allCases.map { ($0.rawValue, $0.name) })
-                }
-                if MenuBarImage.ExtraShow(saved: extraShow) != .off {
-                    row("Extra as", help: "The share of its monthly limit (25%) or the money ($12).") {
-                        ModeSwitch(mode: Binding(get: { MenuBarImage.BudgetAs(saved: budgetAs).rawValue }, set: { budgetAs = $0 }),
-                                   options: MenuBarImage.BudgetAs.allCases.map { ($0.rawValue, $0.name) })
-                    }
-                    row("Extra counts", help: "Used: what's been spent ($60, 2%). Left: what's left of the monthly "
-                        + "limit ($37 left, 75% left), the bar filling with what's left; its colour still follows what's used.") {
-                        ModeSwitch(mode: Binding(get: { extraCounts == "left" ? "left" : "used" }, set: { extraCounts = $0 }),
-                                   options: [("used", "Used"), ("left", "Left")])
-                    }
-                }
-            }
             row("When ahead", help: "Once a limit is 15+ points ahead of pace (orange). +N: percentage points ahead of pace "
                 + "(% used minus % expected by now, e.g. 52% − 27% = +25). time left: until it runs out at this pace (1.5d left). "
                 + "early: how long before the reset it runs out (3d early). Half days, whole hours, and minutes only for the 5 h session.") {
@@ -138,12 +130,53 @@ struct MenuBarSettings: View {
                 if !budget {
                     Toggle("Labels", isOn: $showLabels).help("“5h” and “7d” (and “$” for extra usage) beside the bars or numbers")
                 }
-                if style == .bars || style == .compact {
+                if [style, extraLook].contains(where: { $0 == .bars || $0 == .compact }) {
                     Toggle("Pace tick", isOn: $showPace).help("A tick where usage would be by now if spread evenly over the window")
                 }
             }
             .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
             .padding(.top, 1)
+            if snapshot?.extraUsage != nil { extraUsageItem(main: style) }
+        }
+    }
+
+    /// The extra usage item's own settings (Pro/Max with extra usage turned on). Colours, Labels, the
+    /// pace tick and When ahead are the limits' item's.
+    @ViewBuilder private func extraUsageItem(main: MenuBarImage.Style) -> some View {
+        let show = MenuBarImage.ExtraShow(saved: extraShow)
+        let look = MenuBarImage.ExtraLook.style(saved: extraStyle, main: main)
+        let number = MenuBarImage.ExtraLook.number(saved: extraNumber)
+        let projectionOn = MenuBarImage.Projection(saved: extraProjection) == .on
+        Text("Extra usage item").font(.system(size: 11, weight: .semibold)).padding(.top, 6)
+        row("Show", help: "Your extra usage as its own $ item next to the 5h and 7d one. When used: from the first "
+            + "cent this month until the monthly reset (it stays at $0 until a limit runs out). Always: also at $0.") {
+            ModeSwitch(mode: Binding(get: { show.rawValue }, set: { extraShow = $0 }),
+                       options: MenuBarImage.ExtraShow.allCases.map { ($0.rawValue, $0.name) })
+        }
+        if show != .off {
+            let empty = "Nothing would show for extra usage: turn on Number or Projection first"
+            row("Indicator", help: "Same: as the 5h and 7d item. Or its own: Bar, Circle, Dot, Gauge or Off (the number alone).") {
+                ModeSwitch(mode: Binding(get: { extraStyle == "same" ? "same" : look.rawValue }, set: { extraStyle = $0 }),
+                           options: MenuBarImage.ExtraLook.styles,
+                           disabled: number == "off" && !projectionOn
+                               ? Dictionary(uniqueKeysWithValues: (["dots", "text"] + (main.needsText ? ["same"] : [])).map { ($0, empty) }) : [:])
+            }
+            row("Number", help: "The share of its monthly limit (25%), the money ($12), or off (the bar or ring alone).") {
+                ModeSwitch(mode: Binding(get: { number }, set: { extraNumber = $0 }),
+                           options: MenuBarImage.ExtraLook.numbers,
+                           disabled: look.needsText && !projectionOn ? ["off": "Nothing would show for extra usage: turn on Projection first"] : [:])
+            }
+            row("Counts", help: "Used: what's been spent ($60, 2%). Left: what's left of the monthly limit "
+                + "($37 left, 75% left), the bar filling with what's left; its colour still follows what's used.") {
+                ModeSwitch(mode: Binding(get: { extraCounts == "left" ? "left" : "used" }, set: { extraCounts = $0 }),
+                           options: [("used", "Used"), ("left", "Left")])
+            }
+            row("Projection", help: "Where it's heading at the monthly reset, at the pace so far (→$16, →32%). "
+                + "With Number off, in the number's place.") {
+                ModeSwitch(mode: Binding(get: { projectionOn ? "on" : "off" }, set: { extraProjection = $0 }),
+                           options: MenuBarImage.Projection.allCases.map { ($0.rawValue, $0.name) },
+                           disabled: look.needsText && number == "off" ? ["off": "Nothing would show for extra usage: turn on Number first"] : [:])
+            }
         }
     }
 

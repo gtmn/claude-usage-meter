@@ -19,6 +19,7 @@ struct UsageMeterApp: App {
                                 enterprise: args.contains("enterprise"))
         }
         MenuBarImage.ExtraShow.migrate(.standard)
+        MenuBarImage.ExtraLook.migrate(.standard)
     }
 
     var body: some Scene {
@@ -145,6 +146,11 @@ enum PreviewRenderer {
             "budgetChartMode": a.contains("daily") ? "daily" : a.contains("day") ? "day" : "total",
             MenuBarImage.ExtraShow.key: a.first { $0.hasPrefix("extrashow=") }.map { String($0.dropFirst(10)) } ?? (a.contains("extra") ? "always" : "off"),
             MenuBarImage.ExtraShow.countsKey: a.contains("extracounts=left") ? "left" : "used",
+            MenuBarImage.ExtraLook.styleKey: previewArg("extrastyle=", a) ?? "same",
+            MenuBarImage.ExtraLook.numberKey: previewArg("extranumber=", a)
+                ?? (a.contains("nopercent") || a.contains("projected") ? "off" : a.contains("amount") ? "amount" : "percent"),
+            MenuBarImage.ExtraLook.projectionKey: previewArg("extraprojection=", a)
+                ?? (a.contains("projected") || a.contains("beside") ? "on" : "off"),
             UsagePanel.settingsShownKey: a.contains("panel") || a.contains("scene"),   // the whole popup shows its settings open
             Updater.enabledKey: a.contains("update"),
             Key.limits: a.contains("only5h") ? "session" : a.contains("only7d") ? "week" : "both",
@@ -271,8 +277,15 @@ enum PreviewRenderer {
                                            limits: args.contains("only5h") ? .session : args.contains("only7d") ? .week : .both,
                                            projection: args.contains("projected") || args.contains("beside") ? .on : .off,
                                            stale: args.contains("stale") || model.signedOut)
-        guard let item = MenuBarImage.item(style: args.contains("compact") ? .compact : args.contains("dots") ? .dots : args.contains("text") ? .text : args.contains("icon") ? .icon : .bars, rows: model.menuBarRows(),
-                                           rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left")), options: options)
+        let style: MenuBarImage.Style = args.contains("compact") ? .compact : args.contains("dots") ? .dots : args.contains("text") ? .text : args.contains("icon") ? .icon : .bars
+        // `extrastyle=`, `extranumber=`, `extraprojection=`: the extra item's own; by default as the limits'.
+        let extraOptions = MenuBarImage.ExtraLook.options(options,
+            number: previewArg("extranumber=", args) ?? (options.percent ? options.budgetAs.rawValue : "off"),
+            projection: previewArg("extraprojection=", args) ?? options.projection.rawValue)
+        guard let item = MenuBarImage.item(style: style, rows: model.menuBarRows(),
+                                           rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left")), options: options,
+                                           extraStyle: MenuBarImage.ExtraLook.style(saved: previewArg("extrastyle=", args) ?? "same", main: style),
+                                           extraOptions: extraOptions)
         else { return nil }
         return item   // `stale` (and `signedout`): old numbers, as in the menu bar
     }
@@ -302,6 +315,11 @@ enum PreviewRenderer {
 /// `back=2`: the chart two periods (or overview pages) back.
 private var previewBackArg: Int? {
     CommandLine.arguments.first { $0.hasPrefix("back=") }.flatMap { Int($0.dropFirst(5)) }
+}
+
+/// The value of a `name=value` render argument (`prefix` with its "=").
+private func previewArg(_ prefix: String, _ args: [String] = CommandLine.arguments) -> String? {
+    args.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
 }
 
 /// `charts=together`, `shows=left`, `unit=percent`: how extra usage shows (the View menu's choices).
