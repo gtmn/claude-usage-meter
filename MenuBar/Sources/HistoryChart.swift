@@ -511,6 +511,14 @@ enum ChartInk {
         scheme == .dark ? Color(red: 0xc9 / 255, green: 0xa2 / 255, blue: 0x27 / 255)
                         : Color(red: 0xb0 / 255, green: 0x8a / 255, blue: 0x10 / 255)
     }
+    /// Extra usage's line in the % chart: neutral ink, near-white in dark mode and near-black in
+    /// light. No fourth hue stays apart from blue, magenta and ochre, but a neutral does: OKLab ΔE
+    /// 20+ from each, for normal vision and with protan/deutan simulated, in both modes (see
+    /// DECISIONS). A solid 2 pt line, unlike the 1 pt muted reference rules.
+    static func ink(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0xd9 / 255, green: 0xd9 / 255, blue: 0xd9 / 255)
+                        : Color(red: 0x3a / 255, green: 0x3a / 255, blue: 0x3a / 255)
+    }
     /// The grey, estimated part of the budget curve (and of the per-day bars). Opaque, not the
     /// series colour at 45%: on the dark background that came out darker, not lighter (#2a4d78,
     /// 1.93:1 against #1e1e1e), and on white too faint (#9fc2ed, 1.84:1). A washed-out slate in both
@@ -1898,9 +1906,6 @@ struct LimitsHistoryChart: View {
 
     private struct Line {
         let key, name, short: String; let color: Color
-        /// Filled below (extra usage): told apart from Fable's line of the same ochre by the fill,
-        /// as no fourth colour stays apart from the other three (see DECISIONS).
-        var area = false
         /// Another account's line: its history, drawn thinner and lighter.
         var source: UsageHistory? = nil
         var dataKey: String? = nil
@@ -1993,12 +1998,7 @@ struct LimitsHistoryChart: View {
         HStack(spacing: 10) {
             ForEach(series.map(\.0), id: \.key) { l in
                 HStack(spacing: 4) {
-                    if l.area {
-                        Rectangle().fill(l.color.opacity(0.3)).frame(width: 10, height: 6)
-                            .overlay(alignment: .top) { Rectangle().fill(l.color).frame(height: 2) }
-                    } else {
-                        Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
-                    }
+                    Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
                     Text(l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -2053,13 +2053,6 @@ struct LimitsHistoryChart: View {
     /// land on this account's; the legend names them and the hover gives their numbers).
     @ChartContentBuilder
     private func lineMarks(_ l: Line, _ pts: [ChartPoint], labelled: Bool, nudge: CGFloat) -> some ChartContent {
-        if l.area {
-            ForEach(pts) { p in
-                AreaMark(x: .value("Time", p.t), yStart: .value("Used", 0), yEnd: .value("Used", p.value),
-                         series: .value("Run", "\(l.key)-area-\(p.run)"))
-                    .foregroundStyle(l.color.opacity(0.18))
-            }
-        }
         ForEach(ChartGap.gaps(pts.map { ($0.t, $0.value) })) { g in
             LineMark(x: .value("Time", g.from.t), y: .value("Used", g.from.value),
                      series: .value("Run", "\(l.key)-gap-\(g.id)"))
@@ -2136,7 +2129,7 @@ struct LimitsHistoryChart: View {
             // Shorter beside a model's line: four names don't fit in one legend row.
             ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage") + (extraView.percent ? "" : " (\(limitText) = 100%)")
                                                 : (left ? "Extra usage left" : "Extra usage") + (extraView.percent ? " (month)" : " (\(limitText) = 100%)"),
-                    short: left ? "Left" : "Extra", color: ChartInk.series3(scheme), area: true)] : []
+                    short: left ? "Left" : "Extra", color: ChartInk.ink(scheme))] : []
         let lines = [
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor),
             Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor),

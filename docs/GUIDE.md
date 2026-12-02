@@ -47,7 +47,7 @@ the settings, how the app gets its data, installing, and the command-line reader
   Claude Code's logs can't tell which activity was paid extra). Its labels say what's left of the
   monthly limit too ("$12 · $38 left"; the hover "used $12.40 · $37.60 left"). The View menu has
   three choices for it:
-  - **Extra usage: In the limits chart** (Together) makes it an ochre line with a light fill in the
+  - **Extra usage: In the limits chart** (Together) makes it a neutral line (light grey in dark mode, dark grey in light) in the
     5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
     flat at 100% shows as money being spent. Day and Week only; Weeks leaves it out. The line starts
     where the spending did; with none in the day or week shown, the legend says "Extra usage: none

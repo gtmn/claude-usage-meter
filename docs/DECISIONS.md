@@ -207,12 +207,16 @@ options that were ruled out, so they aren't tried again.
   limit runs out, so for most of a month it's $0, and a line flat along 0% says nothing and covers
   the session's. With none in the range it's left out and the legend says "Extra usage: none this
   week"; otherwise it starts at the last 0% before the spending. Its own chart does the same with a
-  one-line "none this month ($50 limit)" instead of a chart at $0. Never named "Budget". Colour: no fourth hue stays apart from blue, magenta and Fable's
-  ochre (checked with the dataviz skill's validator, ported to Python: aqua and magenta ΔE 1.6 with
-  protan/deutan simulated, violet and blue 1.9, green is the "ok" colour and 4.6 from ochre, orange
-  is the warning colour and 11.6 from magenta for normal vision, under the 15 floor). So the extra
-  line is ochre told apart from Fable by a light fill under it (composite encoding), and named by
-  the legend, its end label and the hover. End labels within 12 points of each other are spread
+  one-line "none this month ($50 limit)" instead of a chart at $0. Never named "Budget".
+  Colour: neutral ink, near-white in dark mode (`#d9d9d9`) and near-black in light (`#3a3a3a`). No
+  fourth hue stays apart from blue, magenta and Fable's ochre (checked with the dataviz skill's
+  validator, ported to Python, OKLab ΔE: aqua and magenta 1.6 with protan/deutan simulated, violet
+  and blue 1.9 to 3.5, coral and lime and ochre 2 to 4, teal and grey and magenta 6 to 8, brown and
+  magenta 14.5 for normal vision, under the 15 floor; green is the "ok" colour, orange the warning
+  one). The neutral is 20+ from each, for normal vision and colour-blind, in both modes. First it was
+  ochre with a light fill under it to tell it from Fable; with Left the line runs near 100% and the
+  fill covered most of the chart. A solid 2 pt line, so it doesn't read as the 1 pt muted reference
+  rules (limit, hover); named by the legend, its end label and the hover. End labels within 12 points of each other are spread
   apart (they piled up with three or four lines).
 - **Extra usage says what's left, and can count down** (2026-12-02). Extra usage has a known
   monthly limit, so its labels give both ("$12 · $38 left", hover "used … · … left"): what's left is
