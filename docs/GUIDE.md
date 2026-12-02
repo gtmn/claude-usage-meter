@@ -342,6 +342,9 @@ cp statusline-snapshot.sh ~/.claude/   # from a checkout; Homebrew puts it in $(
 ```
 
 Claude Code runs status lines in the terminal (`claude`), not in the desktop app's Code tab.
+Where an organization's managed settings turn on `allowManagedHooksOnly`, Claude Code shows only a status
+line set in those managed settings: yours disappears without a warning, also with `claude --settings`
+([Claude Code docs](https://code.claude.com/docs/en/statusline)). The script still works when run by hand.
 The line looks like this:
 
 ```
