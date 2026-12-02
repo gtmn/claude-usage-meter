@@ -123,13 +123,15 @@ private struct SharedCharts: View {
             // %: session and week lines.
             if Self.hasLimits(s) {
                 LimitsHistoryChart(history: model.accountHistory, week: s.window("seven_day"), session: s.window("five_hour"),
-                                   now: now, models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(),
+                                   budget: s.hasOwnBudget ? s.window("extra_usage") : nil, now: now, models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(),
                                    others: limits.map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) },
                                    name: me)
             } else if let lead = limits.first {
                 led(by: lead) {
                     LimitsHistoryChart(history: lead.history, week: lead.snapshot.window("seven_day"),
-                                       session: lead.snapshot.window("five_hour"), now: lead.lastSeen, frozen: true,
+                                       session: lead.snapshot.window("five_hour"),
+                                       budget: lead.snapshot.hasOwnBudget ? lead.snapshot.window("extra_usage") : nil,
+                                       now: lead.lastSeen, frozen: true,
                                        others: limits.dropFirst().map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) },
                                        name: HistoryChart.name(lead))
                 }
@@ -195,7 +197,8 @@ private struct AccountCharts: View {
                 if s.hasOwnBudget, let w = s.window("extra_usage") {
                     BudgetHistoryChart(window: w, history: history, logWeights: [], now: now, frozen: frozen)
                 }
-                LimitsHistoryChart(history: history, week: s.window("seven_day"), session: s.window("five_hour"), now: now,
+                LimitsHistoryChart(history: history, week: s.window("seven_day"), session: s.window("five_hour"),
+                                   budget: s.hasOwnBudget ? s.window("extra_usage") : nil, now: now,
                                    models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(), frozen: frozen)
                 // Pro/Max extra usage: its own $ chart. No log estimates: most Claude Code activity
                 // is covered by the plan, and the logs can't tell which part was paid extra.
@@ -1030,7 +1033,10 @@ struct BudgetHistoryChart: View {
             let pts = mode == "day"
                 ? UsageHistory.budgetDay(o.history.series(key, from: .distantPast, to: end).filter { $0.usedMinor != nil }, from: start, to: end)
                 : o.history.budgetSeries(key, periodStart: start, to: end)
-            guard pts.contains(where: { start.isAtOrBefore($0.t) && $0.t < end && $0.estimated != true }) else { return nil }
+            // Only an account that recorded something in it (Day starts from what it had at 00:00,
+            // which an account long gone would carry along).
+            guard o.history.series(key, from: start, to: end)
+                .contains(where: { $0.t < end && $0.usedMinor != nil && $0.estimated != true }) else { return nil }
             return OverlayLine(name: o.name, points: o.values(pts), limit: mode == "day" ? nil : o.limit)
         }
     }
@@ -1505,6 +1511,9 @@ struct LimitsHistoryChart: View {
     var week: UsageWindow? = nil
     /// The 5 h session: its projection in the Day view.
     var session: UsageWindow? = nil
+    /// A seat's own $ budget next to its session (no week): drawn as % of the budget, the slow
+    /// limit beside the fast one, as the week is on Pro/Max. Its money is in the $ chart.
+    var budget: UsageWindow? = nil
     let now: Date
     /// A model's own weekly limits ("seven_day_fable"): a line each, as far as there are colours (one today).
     var models: [String] = []
@@ -1550,8 +1559,14 @@ struct LimitsHistoryChart: View {
         // Day: where each session reset (a dashed line), and the current session's start.
         let resets = day ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
+        let what = budget != nil && week == nil ? "Session and budget" : "Session and weekly"
+        let budgetUnit = budget?.spend?.period == "weekly" ? "week" : budget?.spend?.period == "daily" ? "day" : "month"
+        // The budget takes the week's colour: it's the slow limit here, and there's no week line.
+        let budgetLine = budget != nil && week == nil
+            ? [Line(key: "extra_usage", name: "Budget (\(budgetUnit))", short: "Budget", color: weekColor)] : []
         let lines = [
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor),
+        ] + budgetLine + [
             Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor),
         ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
@@ -1674,7 +1689,9 @@ struct LimitsHistoryChart: View {
                             .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
                                         overflowResolution: .init(x: .disabled, y: .fit(to: .chart))) {
                                 Tooltip(lines: [tooltipTime.string(from: h)] + series.compactMap { l, pts in
-                                    nearest(pts, to: h).map { "\(l.short) \(Int($0.value.rounded()))%" }
+                                    nearest(pts, to: h).map { p in
+                                        "\(l.short) \(Int(p.value.rounded()))%" + (l.key == "extra_usage" ? budgetAmount(at: p.t) : "")
+                                    }
                                 } + (Self.hit(hits, at: h).map(hitLines) ?? []))
                             }
                         ForEach(series, id: \.0.key) { l, pts in
@@ -1694,19 +1711,24 @@ struct LimitsHistoryChart: View {
                             .font(.system(size: 9)).foregroundStyle(ChartInk.label)
                     }
                 }
-                .chartPlotStyle { $0.padding(.trailing, models.isEmpty ? 34 : 50) }   // room for the end labels
+                .chartPlotStyle { $0.padding(.trailing, models.isEmpty && budgetLine.isEmpty ? 34 : 56) }   // room for the end labels
                 .modifier(HoverLayer(times: times, future: projection?.span, hovered: $hovered))
                 .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
                 .frame(height: projection == nil ? 110 : 118)
-                .accessibilityLabel(day ? "Session and weekly usage, \(Self.dayTitle(start, back: back).lowercased())"
-                                    : back > 0 ? "Session and weekly usage, \(periodRange(start, end))"
-                                    : weekReset == nil ? "Session and weekly usage over the last 7 days"
-                                    : "Session and weekly usage this week" + (projection.map { ", projected \($0.endLabel)" } ?? ""))
+                .accessibilityLabel(day ? "\(what) usage, \(Self.dayTitle(start, back: back).lowercased())"
+                                    : back > 0 ? "\(what) usage, \(periodRange(start, end))"
+                                    : weekReset == nil ? "\(what) usage over the last 7 days"
+                                    : "\(what) usage this week" + (projection.map { ", projected \($0.endLabel)" } ?? ""))
             }
         }
     }
 
-
+    /// The budget's amount at a recorded time, for the hover: " ($480)".
+    private func budgetAmount(at t: Date) -> String {
+        guard let limit = budget?.spend?.limit,
+              let used = history.series("extra_usage", from: t, to: t).first?.usedMinor else { return "" }
+        return " (" + currency(Double(used) / pow(10, Double(limit.exponent)), limit.currency) + ")"
+    }
 
     /// An account's name, short enough for a line's end label: its first word, at most 8 letters.
     static func short(_ name: String) -> String {
