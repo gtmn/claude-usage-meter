@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts|accounts=same] [account=N] [carried] [charts=together|separate|budget|session] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -108,6 +108,7 @@ enum PreviewRenderer {
             .environment(\.previewChartScale, CommandLine.arguments.contains("overview") ? "overview" : CommandLine.arguments.contains("day") ? "day" : nil)
             .environment(\.previewBack, previewBackArg)
             .environment(\.previewAccount, CommandLine.arguments.first { $0.hasPrefix("account=") }.flatMap { Int($0.dropFirst(8)) })
+            .environment(\.previewSeatCharts, CommandLine.arguments.first { $0.hasPrefix("charts=") }.map { String($0.dropFirst(7)) })
             .defaultAppStorage(previewStore)
         // AppKit colours (window background, label colours) follow the drawing appearance.
         NSApplication.shared.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
@@ -169,6 +170,7 @@ enum PreviewRenderer {
             .environment(\.previewChartScale, a.contains("overview") ? "overview" : a.contains("day") ? "day" : nil)
             .environment(\.previewBack, previewBackArg)
             .environment(\.previewAccount, CommandLine.arguments.first { $0.hasPrefix("account=") }.flatMap { Int($0.dropFirst(8)) })
+            .environment(\.previewSeatCharts, CommandLine.arguments.first { $0.hasPrefix("charts=") }.map { String($0.dropFirst(7)) })
             .defaultAppStorage(previewStore))
         host.frame.size = host.fittingSize
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)

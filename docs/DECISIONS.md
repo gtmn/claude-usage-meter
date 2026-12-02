@@ -183,10 +183,12 @@ options that were ruled out, so they aren't tried again.
   a projection here), get no end labels in the % chart (they landed on the signed-in account's),
   and are named by the legend and the hover. A long view spans every account's periods, each
   labelled from its own.
-- **A seat's budget is also a % line in its session chart** (2026-12-02), in the week's blue (there's
-  no week): the slow limit beside the fast one, like 7d and 5h on Pro/Max, and both are % of their
-  own limit. Not the session in the $ chart on a second axis: with $ on one side and % on the other,
-  where lines cross means nothing. The $ chart stays for the money (Per day, Months, other accounts).
+- **A seat's budget and session: Together, Separate, Budget or Session** (2026-12-02), every chart
+  in one unit. Together is one % chart: the budget as % of itself in the week's blue (there's no
+  week) beside the session, the slow limit beside the fast one as on Pro/Max. Separate (the default,
+  so the money and other accounts' budgets stay in view) is a $ chart and a session chart without
+  the budget line, so nothing shows twice. Not the session in the $ chart on a second axis: with $
+  on one side and % on the other, where lines cross means nothing.
 - **Carrying over can be done later and undone** (2026-12-02): **Carry over** beside an account
   picked on its own, **Separate** in the settings' Accounts row. Nothing is lost either way: the
   periods stay in `accounts.json`, a carry-over is one entry. Only offered between accounts with the

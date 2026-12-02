@@ -92,9 +92,12 @@ the settings, how the app gets its data, installing, and the command-line reader
     currency get their own charts. The numbers at the top and the menu bar are always the
     signed-in account's.
   - on an Enterprise seat with both a budget and a 5h session, the budget comes first (**Monthly
-    budget**), then the session. The session's chart (Day, Week) also has the budget as a line in %
-    of the budget, the slow limit beside the fast one as the week is on Pro/Max; hover for its
-    amount. The money itself is in the budget's chart.
+    budget**), then the session. **Together · Separate · Budget · Session** above the charts picks
+    how they show: **Together** is one chart (Day, Week) with the budget as a line in % of the
+    budget beside the session, the slow limit beside the fast one as the week is on Pro/Max (hover
+    for its amount); **Separate** (the default) a $ chart and a session chart; **Budget** or
+    **Session** just one of them. Only the $ chart has Month, Per day, Months and other accounts'
+    budgets.
 
   Claude's usage data only says "now", so the app records its own history from the first
   time it runs: one point per limit about every 10 minutes (and at every reset), in

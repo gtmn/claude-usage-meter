@@ -20,6 +20,8 @@ struct HistoryChart: View {
     /// numbers above are always the signed-in account's.
     @ViewState private var shown = "all"
     @Environment(\.previewAccount) private var previewAccount
+    @AppStorage(SeatCharts.key) private var savedSeat = SeatCharts.separate.rawValue
+    @Environment(\.previewSeatCharts) private var previewSeat
 
     var body: some View {
         if let s = model.snapshot {
@@ -34,6 +36,10 @@ struct HistoryChart: View {
             let chips = ["all", me] + others.map(\.id)
             let wanted = previewAccount.flatMap { chips.indices.contains($0) ? chips[$0] : nil } ?? shown
             let pick = others.isEmpty || !chips.dropFirst().contains(wanted) ? "all" : wanted
+            let seat = SeatCharts(rawValue: previewSeat ?? savedSeat) ?? .separate
+            // The choice only for a seat with a budget and a session that's on show.
+            let seatOnShow = pick == "all" || pick == me ? SeatCharts.isSeat(s)
+                : others.first { $0.id == pick }.map { SeatCharts.isSeat($0.snapshot) } ?? false
             VStack(alignment: .leading, spacing: 12) {
                 if !others.isEmpty {
                     // Shows what's displayed (an account no longer there falls back to All).
@@ -41,16 +47,20 @@ struct HistoryChart: View {
                                options: [("all", "All"), (me, Self.short(model.accountName ?? "This account"))]
                                    + others.map { ($0.id, Self.short(Self.name($0))) })
                 }
+                if seatOnShow {
+                    ModeSwitch(mode: Binding(get: { seat.rawValue }, set: { savedSeat = $0 }), options: SeatCharts.options)
+                        .help("Budget and session: together in one chart (in %), separately ($ and %), or one of them")
+                }
                 if pick == "all" && !others.isEmpty {
-                    SharedCharts(model: model, snapshot: s, now: asOf, others: others)
+                    SharedCharts(model: model, snapshot: s, now: asOf, others: others, seat: seat)
                 }
                 if pick == me {
                     VStack(alignment: .leading, spacing: 6) {
                         if !others.isEmpty { AccountHeading(name: model.accountName ?? "This account", detail: "signed in") }
-                        AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf)
+                        AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf, seat: seat)
                     }
                 } else if others.isEmpty {
-                    AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf)
+                    AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf, seat: seat)
                 }
                 ForEach(others) { a in
                     if pick == a.id || (pick == "all" && !SharedCharts.shares(a, with: s, among: others)) {
@@ -59,7 +69,7 @@ struct HistoryChart: View {
                             AccountHeading(name: Self.name(a), detail: "last seen " + Self.seen.string(from: a.lastSeen),
                                            carryOver: pick == a.id && model.canCarryOver(a.id) ? { model.carryOverAccount(a.id) } : nil,
                                            into: model.accountName ?? "this account")
-                            AccountCharts(snapshot: a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true)
+                            AccountCharts(snapshot: a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true, seat: seat)
                         }
                     }
                 }
@@ -87,6 +97,7 @@ private struct SharedCharts: View {
     let snapshot: UsageSnapshot
     let now: Date
     let others: [UsageModel.OtherAccount]
+    var seat = SeatCharts.separate
 
     static func hasLimits(_ s: UsageSnapshot) -> Bool { s.window("five_hour") != nil || s.window("seven_day") != nil }
     static func currency(_ s: UsageSnapshot) -> String? { s.hasOwnBudget ? s.window("extra_usage")?.spend?.limit.currency : nil }
@@ -109,8 +120,12 @@ private struct SharedCharts: View {
         let budgets = Self.budgetMembers(s, others)
         let limits = others.filter { Self.hasLimits($0.snapshot) }
         VStack(alignment: .leading, spacing: 12) {
-            // $: the signed-in account's budget leads, or else the latest other account's.
-            if s.hasOwnBudget, let w = s.window("extra_usage") {
+            // $: the signed-in account's budget leads, or else the latest other account's. A seat
+            // that shows its budget in % (Together) or not at all (Session) has no $ chart.
+            let isSeat = SeatCharts.isSeat(s)
+            if isSeat && !seat.showsBudgetChart {
+                EmptyView()
+            } else if s.hasOwnBudget, let w = s.window("extra_usage") {
                 BudgetHistoryChart(window: w, history: model.accountHistory,
                                    logWeights: s.isBudgetOnly ? model.accountLogWeights : [], now: now,
                                    others: budgets.map(Self.overlay), name: me)
@@ -122,15 +137,17 @@ private struct SharedCharts: View {
             }
             // %: session and week lines.
             if Self.hasLimits(s) {
+                if !isSeat || seat.showsSessionChart {
                 LimitsHistoryChart(history: model.accountHistory, week: s.window("seven_day"), session: s.window("five_hour"),
-                                   budget: s.hasOwnBudget ? s.window("extra_usage") : nil, now: now, models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(),
+                                   budget: isSeat && seat.budgetLine ? s.window("extra_usage") : nil, now: now, models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(),
                                    others: limits.map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) },
                                    name: me)
+                }
             } else if let lead = limits.first {
                 led(by: lead) {
                     LimitsHistoryChart(history: lead.history, week: lead.snapshot.window("seven_day"),
                                        session: lead.snapshot.window("five_hour"),
-                                       budget: lead.snapshot.hasOwnBudget ? lead.snapshot.window("extra_usage") : nil,
+                                       budget: SeatCharts.isSeat(lead.snapshot) && seat.budgetLine ? lead.snapshot.window("extra_usage") : nil,
                                        now: lead.lastSeen, frozen: true,
                                        others: limits.dropFirst().map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) },
                                        name: HistoryChart.name(lead))
@@ -185,21 +202,25 @@ private struct AccountCharts: View {
     let logWeights: [UsageWeight]
     let now: Date
     var frozen = false
+    var seat = SeatCharts.separate
 
     var body: some View {
         let s = snapshot
+        let isSeat = SeatCharts.isSeat(s)
         if s.isBudgetOnly, let w = s.window("extra_usage"), w.spend != nil {
             BudgetHistoryChart(window: w, history: history, logWeights: logWeights, now: now, frozen: frozen)
         } else if s.window("seven_day") != nil || s.window("five_hour") != nil {
             VStack(alignment: .leading, spacing: 12) {
                 // A seat's own budget (with a 5 h session) comes first. No log estimates yet: the
                 // gaps are only filled for a budget-only account.
-                if s.hasOwnBudget, let w = s.window("extra_usage") {
+                if s.hasOwnBudget, !isSeat || seat.showsBudgetChart, let w = s.window("extra_usage") {
                     BudgetHistoryChart(window: w, history: history, logWeights: [], now: now, frozen: frozen)
                 }
-                LimitsHistoryChart(history: history, week: s.window("seven_day"), session: s.window("five_hour"),
-                                   budget: s.hasOwnBudget ? s.window("extra_usage") : nil, now: now,
-                                   models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(), frozen: frozen)
+                if !isSeat || seat.showsSessionChart {
+                    LimitsHistoryChart(history: history, week: s.window("seven_day"), session: s.window("five_hour"),
+                                       budget: isSeat && seat.budgetLine ? s.window("extra_usage") : nil, now: now,
+                                       models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(), frozen: frozen)
+                }
                 // Pro/Max extra usage: its own $ chart. No log estimates: most Claude Code activity
                 // is covered by the plan, and the logs can't tell which part was paid extra.
                 if !s.hasOwnBudget, let w = s.extraUsage {
@@ -208,6 +229,19 @@ private struct AccountCharts: View {
             }
         }
     }
+}
+
+/// How an account with both a $ budget and a 5 h session (some Enterprise seats) shows them, each
+/// chart in one unit: one % chart with both lines, a $ chart and a % chart, or just one of them.
+enum SeatCharts: String, CaseIterable {
+    case together, separate, budget, session
+    static let key = "seatCharts"
+    var showsBudgetChart: Bool { self == .separate || self == .budget }
+    var showsSessionChart: Bool { self != .budget }
+    /// The budget as a % line in the session chart (only Together: Separate has its own $ chart).
+    var budgetLine: Bool { self == .together }
+    static func isSeat(_ s: UsageSnapshot) -> Bool { s.hasOwnBudget && s.window("five_hour") != nil }
+    static let options = allCases.map { ($0.rawValue, $0.rawValue.capitalized) }
 }
 
 /// Another account's budget in a shared $ chart: its own line, not added to the signed-in one's.
@@ -431,9 +465,15 @@ struct PreviewBudgetModeKey: EnvironmentKey { static let defaultValue: String? =
 /// For `--render-preview … overview` and `back=N`: the overview bars, or a period N back.
 struct PreviewChartScaleKey: EnvironmentKey { static let defaultValue: String? = nil }
 struct PreviewBackKey: EnvironmentKey { static let defaultValue: Int? = nil }
+/// Renders: how a seat's budget and session show (`charts=together|separate|budget|session`).
+struct PreviewSeatChartsKey: EnvironmentKey { static let defaultValue: String? = nil }
 /// Renders: which account chip is picked (0 is All, 1 the signed-in account, 2 the next…).
 struct PreviewAccountKey: EnvironmentKey { static let defaultValue: Int? = nil }
 extension EnvironmentValues {
+    var previewSeatCharts: String? {
+        get { self[PreviewSeatChartsKey.self] }
+        set { self[PreviewSeatChartsKey.self] = newValue }
+    }
     var previewAccount: Int? {
         get { self[PreviewAccountKey.self] }
         set { self[PreviewAccountKey.self] = newValue }
