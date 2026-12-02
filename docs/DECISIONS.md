@@ -161,6 +161,15 @@ options that were ruled out, so they aren't tried again.
   account's, since a switch between two accounts of one kind can't be seen afterwards. A 5-hour session
   with neither a budget nor a week counts as unknown there: its budget may just not have been read
   (as before the app read `spend` alone).
+- **Each account's charts on their own, signed-in account first** (2026-12-02). Other accounts show
+  under their name as when last seen: their saved limits (keys, resets, budget size; no usage
+  numbers, those are in the history) with the last recorded numbers, resets that passed moved on by
+  whole periods, and no projection or log estimates. History from before accounts were tracked has
+  no saved limits: its budget's size is worked out from amount ÷ share, monthly, in the signed-in
+  account's currency. A switch asks once whether to carry the earlier account over (a permanent
+  move) or keep it separate (switching back and forth). Log estimates only use Claude Code
+  activity from while the signed-in account was signed in. Each chart keeps its own ‹ ›: a month
+  and a week don't step together.
 - **A budget sent only as `spend`** (2026-12-02): some Enterprise seats send `spend` and a 5-hour session
   but no `extra_usage` object. The budget becomes the usual `extra_usage` window, so its history goes on
   under the same key. Before, the app dropped it and showed only the session.

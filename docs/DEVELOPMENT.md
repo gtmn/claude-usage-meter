@@ -50,6 +50,7 @@ $APP --render-preview $S/popup-pro-max.png
 $APP --render-preview $S/popup-enterprise.png enterprise
 $APP --render-preview $S/popup-enterprise-daily.png enterprise daily
 $APP --render-preview $S/popup-pro-max-extra.png extra amount
+$APP --render-preview $S/popup-accounts.png accounts panel          # two made-up accounts
 $APP --render-preview $S/popup-pro-max-fable.png fable
 $APP --render-preview $S/settings-pro-max.png settings extra
 $APP --render-preview $S/settings-enterprise.png settings enterprise amount

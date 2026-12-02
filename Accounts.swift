@@ -91,9 +91,25 @@ public struct AccountLog: Codable, Equatable, Sendable {
     public private(set) var periods: [AccountPeriod] = []
     /// account → the account it was carried over to (its history shows as that account's).
     public private(set) var carriedOver: [String: String] = [:]
+    /// Each account's limits as last fetched (no usage numbers), to draw it while it isn't signed in.
+    public private(set) var limits: [String: [SavedLimit]] = [:]
+    /// The account signed in before the last switch, until the note about it is answered
+    /// (carried over or kept separate).
+    public private(set) var noteAbout: String?
 
-    public init(periods: [AccountPeriod] = [], carriedOver: [String: String] = [:]) {
+    public init(periods: [AccountPeriod] = [], carriedOver: [String: String] = [:],
+                limits: [String: [SavedLimit]] = [:], noteAbout: String? = nil) {
         self.periods = periods.sorted { $0.since < $1.since }; self.carriedOver = carriedOver
+        self.limits = limits; self.noteAbout = noteAbout
+    }
+
+    private enum CodingKeys: String, CodingKey { case periods, carriedOver, limits, noteAbout }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(periods: try c.decodeIfPresent([AccountPeriod].self, forKey: .periods) ?? [],
+                  carriedOver: try c.decodeIfPresent([String: String].self, forKey: .carriedOver) ?? [:],
+                  limits: try c.decodeIfPresent([String: [SavedLimit]].self, forKey: .limits) ?? [:],
+                  noteAbout: try c.decodeIfPresent(String.self, forKey: .noteAbout))
     }
 
     /// The account signed in most recently.
@@ -108,7 +124,7 @@ public struct AccountLog: Codable, Equatable, Sendable {
         guard let first = history.points.first else { return AccountLog(periods: [mine(now)]) }
         guard let change = history.lastKindChange(current: kind, now: now) else { return AccountLog(periods: [mine(first.t)]) }
         return AccountLog(periods: [AccountPeriod(account: earlier, name: nil, since: first.t, kind: change.before),
-                                    mine(change.at)])
+                                    mine(change.at)], noteAbout: earlier)
     }
 
     /// Notes the account signed in at `t`. Returns the account signed in before, when it changed.
@@ -128,6 +144,8 @@ public struct AccountLog: Codable, Equatable, Sendable {
         }
         guard t > last.since else { return nil }   // a stale reading
         periods.append(AccountPeriod(account: account.id, name: account.name, since: t, kind: kind))
+        // Ask about the account before, unless it's already part of this one.
+        noteAbout = owner(last.account) == owner(account.id) ? nil : last.account
         return last
     }
 
@@ -140,8 +158,18 @@ public struct AccountLog: Codable, Equatable, Sendable {
 
     /// Joins `account`'s history to `into` for good (a permanent move between accounts).
     public mutating func carryOver(_ account: String, into: String) {
+        if noteAbout == account { noteAbout = nil }
         guard account != into, owner(into) != account else { return }
         carriedOver[account] = into
+    }
+
+    /// The note about the last switch was answered with "keep separate".
+    public mutating func dismissNote() { noteAbout = nil }
+
+    /// Keeps `snap`'s limits (keys, resets, budget size; no usage numbers) as `account`'s latest.
+    public mutating func remember(_ snap: UsageSnapshot, for account: String) {
+        let saved = snap.windows.map(SavedLimit.init)
+        if limits[account] != saved { limits[account] = saved }
     }
 
     /// Undoes a carry-over: the account's history is its own again.
@@ -190,6 +218,76 @@ public struct AccountLog: Codable, Equatable, Sendable {
     public func save(to url: URL = defaultURL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Self.coder().0.encode(self).write(to: url, options: .atomic)
+    }
+}
+
+/// One limit of an account as last fetched: what it takes to draw the account's history while
+/// another one is signed in. No usage numbers: those come from the history.
+public struct SavedLimit: Codable, Equatable, Sendable {
+    public let key: String
+    public let resetsAt: Date?
+    public var assumed = false
+    public var limitMinor: Int64?
+    public var exponent: Int?
+    public var currency: String?
+    public var period: String?
+
+    init(_ w: UsageWindow) {
+        key = w.key; resetsAt = w.resetsAt; assumed = w.resetIsAssumed
+        limitMinor = w.spend?.limit.minor; exponent = w.spend?.limit.exponent
+        currency = w.spend?.limit.currency; period = w.spend?.period
+    }
+    init(key: String, resetsAt: Date?) { self.key = key; self.resetsAt = resetsAt }
+}
+
+extension AccountLog {
+    /// An account that isn't signed in, as it was when last seen: its limits (saved, or worked out
+    /// from its history for the history from before accounts were tracked) with the last recorded
+    /// numbers, captured at its last point. Resets that passed before then are moved on by whole
+    /// periods, so the chart shows the period the account was last in. nil without points.
+    public func snapshot(for account: String, history: UsageHistory, currency fallback: String = "USD") -> UsageSnapshot? {
+        guard let asOf = history.points.last?.t else { return nil }
+        let saved = limits[account] ?? Self.derivedLimits(history, currency: fallback)
+        var windows: [UsageWindow] = []
+        for l in saved {
+            guard let last = history.points.last(where: { $0.key == l.key }) else { continue }
+            var spend: Spend?
+            if let minor = l.limitMinor, minor > 0, let used = last.usedMinor {
+                let exp = l.exponent ?? 2, code = l.currency ?? fallback
+                spend = Spend(used: Money(minor: used, exponent: exp, currency: code),
+                              limit: Money(minor: minor, exponent: exp, currency: code), period: l.period)
+            }
+            var w = UsageWindow(key: l.key, percent: last.percent, resetsAt: nil, spend: spend)
+            let reset: Date?
+            if l.key == "extra_usage", spend?.periodLength == nil, l.assumed || l.resetsAt == nil {
+                reset = Spend.assumedReset(after: asOf)
+            } else if let r = l.resetsAt {
+                w = w.withReset(r, assumed: l.assumed)
+                var next = r
+                if let d = w.duration, d > 0 { while next.isAtOrBefore(asOf) { next = next.addingTimeInterval(d) } }
+                reset = next
+            } else {
+                reset = nil
+            }
+            windows.append(w.withReset(reset, assumed: l.assumed || (l.key == "extra_usage" && l.resetsAt == nil)))
+        }
+        guard !windows.isEmpty else { return nil }
+        return UsageSnapshot(source: .oauth, capturedAt: asOf, windows: windows.sorted { $0.key < $1.key })
+    }
+
+    /// Limits worked out from recorded points alone: the keys seen in the last day, and a budget's
+    /// size from amount ÷ share. No reset times (a budget is taken as monthly), no currency.
+    static func derivedLimits(_ history: UsageHistory, currency: String) -> [SavedLimit] {
+        guard let end = history.points.last?.t else { return [] }
+        let recent = history.points.filter { end.timeIntervalSince($0.t) < 86400 }
+        return Set(recent.map(\.key)).sorted().map { key in
+            var l = SavedLimit(key: key, resetsAt: nil)
+            if key == "extra_usage", let p = recent.last(where: { $0.key == key && $0.percent >= 1 && $0.usedMinor != nil }) {
+                l.limitMinor = Int64((Double(p.usedMinor!) / p.percent).rounded()) * 100   // whole units
+                l.exponent = 2; l.currency = currency; l.assumed = true
+            }
+            return l
+        }
     }
 }
 

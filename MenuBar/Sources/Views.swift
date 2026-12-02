@@ -191,6 +191,10 @@ struct UsagePanel: View {
                 SignInRow(model: model)
             }
 
+            if let note = model.accountNote {
+                AccountSwitchRow(model: model, account: note.account, name: note.name, until: note.until)
+            }
+
             UsageRows(model: model)
 
             if settingsShown {
@@ -278,7 +282,7 @@ struct UsageRows: View {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(model.orderedWindows) { w in
                             WindowRow(window: w,
-                                      budgetOnly: model.snapshot?.isBudgetOnly ?? false, now: ctx.date,
+                                      budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: ctx.date,
                                       asOf: model.showingSaved ? model.snapshot?.capturedAt : nil)
                         }
                         HistoryChart(model: model, now: ctx.date)
@@ -480,6 +484,37 @@ struct UpdateRow: View {
 /// Signed out of Claude Code (see docs/SIGN-IN-AGAIN.md): Sign in… opens Claude Code's own sign-in
 /// in Terminal. Under the popup's title, like the Update row; not in UsageRows, since a button there
 /// wouldn't render to an image.
+/// After a switch to another account: whose the history before was, and whether to carry it over
+/// (a permanent move) or keep it as that account's.
+struct AccountSwitchRow: View {
+    @ObservedObject var model: UsageModel
+    let account: String
+    let name: String?
+    let until: Date
+
+    var body: some View {
+        let before = name ?? "an earlier account"
+        let now = model.accountName.map { "Signed in to \($0). " } ?? "Signed in to another account. "
+        VStack(alignment: .leading, spacing: 6) {
+            Label(now + "The history until \(Self.time.string(from: until)) is from \(before), shown below on its own.",
+                  systemImage: "person.2")
+                .font(.system(size: 11))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Carry it over") { model.carryOverAccount(account) }
+                    .help("Moved to this account for good: show the earlier history as this account's")
+                Button("Keep separate") { model.keepAccountSeparate() }
+                    .help("Switching between accounts: keep each one's history apart")
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private static let time: DateFormatter = {
+        let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = "d MMM, HH:mm"; return f
+    }()
+}
+
 struct SignInRow: View {
     @ObservedObject var model: UsageModel
 

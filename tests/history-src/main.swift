@@ -369,6 +369,38 @@ check("no carry-over in a circle", log3.owner(other.id) == me!.id && log3.carrie
 log3.separate(other.id)
 check("separate again", log3.owner(at: at("2026-11-22 12:00")) == other.id)
 
+// The switch note, and drawing an account that isn't signed in.
+check("a split asks about the earlier history", log1.noteAbout == AccountLog.earlier)
+var log4 = AccountLog(periods: [AccountPeriod(account: me!.id, name: "Example Org", since: at("2026-11-01 00:00"), kind: .budget)])
+log4.remember(UsageSnapshot(source: .oauth, capturedAt: at("2026-11-20 10:00"), windows: [
+  UsageWindow(key: "extra_usage", percent: 20, resetsAt: at("2026-12-01 00:00"),
+              spend: Spend(used: Money(minor: 40000, exponent: 2, currency: "EUR"), limit: Money(minor: 200000, exponent: 2, currency: "EUR")),
+              resetIsAssumed: true)]), for: me!.id)
+check("remembered limits keep no usage numbers", log4.limits[me!.id] == [SavedLimit(UsageWindow(key: "extra_usage", percent: 99, resetsAt: at("2026-12-01 00:00"),
+  spend: Spend(used: Money(minor: 1, exponent: 2, currency: "EUR"), limit: Money(minor: 200000, exponent: 2, currency: "EUR")), resetIsAssumed: true))])
+_ = log4.observe(other, kind: .limits, at: at("2026-11-25 09:00"))
+check("a switch asks about the account before", log4.noteAbout == me!.id)
+log4.dismissNote()
+check("keep separate: no more note", log4.noteAbout == nil)
+let gone = UsageHistory(points: [HistoryPoint(t: at("2026-11-24 18:00"), key: "extra_usage", percent: 30, usedMinor: 60000)])
+let frozen = log4.snapshot(for: me!.id, history: gone)
+let fw = frozen?.window("extra_usage")
+check("an account not signed in: as last seen, in its own currency, with its period",
+      frozen?.capturedAt == at("2026-11-24 18:00") && fw?.spend?.used.minor == 60000 && fw?.spend?.limit.currency == "EUR"
+      && fw?.resetsAt == at("2026-12-01 00:00"))
+let derived = AccountLog(periods: log1.periods).snapshot(for: AccountLog.earlier,
+                                                         history: switched.history(for: AccountLog.earlier, in: log1), currency: "USD")
+check("history from before accounts: the budget's size from amount ÷ share, a monthly reset",
+      derived?.window("extra_usage")?.spend?.limit.minor == 200000 && derived?.window("extra_usage")?.resetsAt == at("2027-01-01 00:00"))
+var weeklyLog = AccountLog(periods: [AccountPeriod(account: "p", name: nil, since: at("2026-11-01 00:00"), kind: .limits)])
+weeklyLog.remember(UsageSnapshot(source: .oauth, capturedAt: at("2026-11-02 10:00"), windows: [
+  UsageWindow(key: "seven_day", percent: 10, resetsAt: at("2026-11-05 08:00"))]), for: "p")
+let wkSnap = weeklyLog.snapshot(for: "p", history: UsageHistory(points: [HistoryPoint(t: at("2026-11-20 12:00"), key: "seven_day", percent: 44)]))
+check("a weekly reset that passed moves on by whole weeks", wkSnap?.window("seven_day")?.resetsAt == at("2026-11-26 08:00"))
+let oldFile = Data(#"{"periods":[{"account":"a","since":1790000000}],"carriedOver":{}}"#.utf8)
+let accDec = JSONDecoder(); accDec.dateDecodingStrategy = .secondsSince1970
+check("reads a log written before limits and notes", (try? accDec.decode(AccountLog.self, from: oldFile))?.periods.count == 1)
+
 let accURL = FileManager.default.temporaryDirectory.appendingPathComponent("usage-meter-test-accounts-\(getpid()).json")
 try! log3.save(to: accURL)
 check("account log round trip", AccountLog.load(from: accURL) == log3)

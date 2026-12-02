@@ -68,6 +68,10 @@ extension UsageSnapshot {
 
     /// True when the account has no session/week windows, so the $ budget is the only limit.
     var isBudgetOnly: Bool { window("five_hour") == nil && window("seven_day") == nil && window("extra_usage")?.spend != nil }
+
+    /// The $ window is the account's own budget (Enterprise/Team), not Pro/Max extra usage: budget
+    /// only, or a budget with a 5-hour session and no week.
+    var hasOwnBudget: Bool { window("seven_day") == nil && window("extra_usage")?.spend != nil }
 }
 
 extension UsageHistory {
@@ -190,6 +194,27 @@ extension UsageHistory {
         return pts
     }
 
+    /// Two made-up accounts for previews (`accounts`): "Example Org" of another kind until two days
+    /// ago, then "Sample Co", the snapshot's. The switch note asks about the earlier one.
+    static func sampleAccounts(for snap: UsageSnapshot, now: Date = Date()) -> (UsageHistory, AccountLog) {
+        let switchAt = now.addingTimeInterval(-2 * 86400)
+        let base = snap.isBudgetOnly ? UsageSnapshot.sample([]) : UsageSnapshot.sampleEnterprise(over: false)
+        // As fetched when it was last signed in: its budget's month is the one of the switch.
+        let otherSnap = UsageSnapshot(source: .oauth, capturedAt: switchAt, windows: base.windows.map { w in
+            w.key == "extra_usage" ? w.withReset(Spend.assumedReset(after: switchAt), assumed: true)
+                : w.withReset(w.resetsAt?.addingTimeInterval(-2 * 86400), assumed: w.resetIsAssumed)
+        })
+        let other = sample(for: otherSnap, now: switchAt).points
+        let mine = sample(for: snap, now: now).points.filter { $0.t.isAtOrAfter(switchAt) }
+        var log = AccountLog(periods: [
+            AccountPeriod(account: "sample-other", name: "Example Org", since: other.first?.t ?? switchAt, kind: otherSnap.planKind),
+            AccountPeriod(account: "sample-me", name: "Sample Co", since: switchAt, kind: snap.planKind),
+        ], noteAbout: "sample-other")
+        log.remember(otherSnap, for: "sample-other")
+        log.remember(snap, for: "sample-me")
+        return (UsageHistory(points: other + mine), log)
+    }
+
     /// The sample, but recorded only for the last `recordedDays`: the budget before that becomes
     /// Claude Code log weights instead, so previews show the estimated part of the curve too.
     static func sampleWithLogs(for snap: UsageSnapshot, now: Date = Date(),
@@ -245,6 +270,68 @@ final class UsageModel: ObservableObject {
     private var persistsHistory = false
     /// Which account was signed in when (from `~/.claude.json`), so each account's history stays its own.
     @Published private(set) var accountLog = AccountLog()
+    /// The signed-in account's part of the history (all of it before accounts are known): what the
+    /// numbers, estimates and the main charts use.
+    @Published private(set) var accountHistory = UsageHistory()
+    /// The other accounts with history of their own, newest first, as they were when last seen.
+    @Published private(set) var otherAccounts: [OtherAccount] = []
+
+    struct OtherAccount: Identifiable {
+        let id: String
+        let name: String?
+        let kind: PlanKind?
+        let lastSeen: Date
+        let history: UsageHistory
+        let snapshot: UsageSnapshot
+    }
+
+    /// Claude Code activity while the signed-in account was signed in (the logs don't say whose it was).
+    var accountLogWeights: [UsageWeight] {
+        guard let me = accountLog.current.map({ accountLog.owner($0.account) }) else { return logWeights }
+        return logWeights.filter { accountLog.owner(at: $0.t) == me }
+    }
+
+    /// The signed-in account's name, when there's more than one account to tell apart.
+    var accountName: String? { accountLog.current.flatMap { $0.name } }
+
+    /// The account the switch note asks about, when it has history to carry over.
+    var accountNote: (account: String, name: String?, until: Date)? {
+        guard let a = accountLog.noteAbout, let other = otherAccounts.first(where: { $0.id == accountLog.owner(a) }) else { return nil }
+        return (other.id, other.name, other.lastSeen)
+    }
+
+    func carryOverAccount(_ account: String) {
+        guard let me = accountLog.current?.account else { return }
+        accountLog.carryOver(account, into: me)
+        accountsChanged()
+    }
+
+    func keepAccountSeparate() {
+        accountLog.dismissNote()
+        accountsChanged()
+    }
+
+    private func accountsChanged(save: Bool = true) {
+        refreshAccountViews()
+        guard save, persistsHistory else { return }
+        let copy = accountLog
+        Self.saveQueue.async {
+            do { try copy.save() } catch { NSLog("UsageMeter: account log save failed: \(error.localizedDescription)") }
+        }
+    }
+
+    /// Splits the history by account (cheap: a few periods), after every change to either.
+    private func refreshAccountViews() {
+        guard let current = accountLog.current else { accountHistory = history; otherAccounts = []; return }
+        let me = accountLog.owner(current.account)
+        accountHistory = history.history(for: me, in: accountLog)
+        let currency = snapshot?.window("extra_usage")?.spend?.limit.currency ?? "USD"
+        otherAccounts = accountLog.accounts.filter { $0.account != me }.compactMap { a in
+            let h = history.history(for: a.account, in: accountLog)
+            guard let snap = accountLog.snapshot(for: a.account, history: h, currency: currency) else { return nil }
+            return OtherAccount(id: a.account, name: a.name, kind: a.kind, lastSeen: snap.capturedAt, history: h, snapshot: snap)
+        }
+    }
     /// Claude Code activity on this Mac, for estimating stretches of the budget with no recorded history.
     @Published private(set) var logWeights: [UsageWeight] = []
     private var logsCovered: [ClosedRange<Date>] = []
@@ -261,7 +348,8 @@ final class UsageModel: ObservableObject {
     private var networkWasDown = false
 
     init(preview: UsageSnapshot? = nil, problem: String? = nil, saved: Bool = false, signedOut previewSignedOut: Bool = false,
-         history previewHistory: UsageHistory? = nil, logWeights previewLogs: [UsageWeight]? = nil) {
+         history previewHistory: UsageHistory? = nil, logWeights previewLogs: [UsageWeight]? = nil,
+         accounts previewAccounts: AccountLog? = nil) {
         if let preview {
             snapshot = preview; oauthProblem = problem; showingSaved = saved; signedOut = previewSignedOut
             if let previewHistory {
@@ -271,16 +359,19 @@ final class UsageModel: ObservableObject {
             } else {
                 history = UsageHistory.sample(for: preview)   // Pro/Max: no log estimates (see HistoryChart)
             }
+            if let previewAccounts { accountLog = previewAccounts }
+            refreshAccountViews()
             return
         }
         history = UsageHistory.load()
         accountLog = AccountLog.load() ?? AccountLog()
+        refreshAccountViews()
         persistsHistory = true
         SignInNotifier.shared.start(model: self)
         seenReset = UserDefaults.standard.object(forKey: Self.seenResetKey) as? Date
         // The last good numbers, until the first fetch succeeds; the footer says how old they are.
         if let saved = LastUsage.load() {
-            snapshot = saved.confirmingAssumedReset(seen: seenReset).withPriorPace(from: history)
+            snapshot = saved.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory)
             showingSaved = true
         }
         refresh()
@@ -344,7 +435,7 @@ final class UsageModel: ObservableObject {
             if let snap {
                 recordHistory(snap)
                 updateSeenReset()
-                snapshot = snap.confirmingAssumedReset(seen: seenReset).withPriorPace(from: history)
+                snapshot = snap.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory)
                 showingSaved = false
                 error = nil
             } else {
@@ -460,6 +551,7 @@ final class UsageModel: ObservableObject {
         noteAccount(snap)
         let before = history.points.count
         history.record(snap)
+        refreshAccountViews()
         readLogsForGaps(snap)
         guard persistsHistory, history.points.count != before || before == 0 else { return }
         let copy = history
@@ -478,17 +570,15 @@ final class UsageModel: ObservableObject {
         } else if let previous = accountLog.observe(me, kind: snap.planKind, at: snap.capturedAt) {
             AppLog.write("account: signed in to another account (was \(previous.account == AccountLog.earlier ? "earlier history" : "another"))")
         }
+        accountLog.remember(snap, for: me.id)
         guard accountLog != before else { return }
-        let copy = accountLog
-        Self.saveQueue.async {
-            do { try copy.save() } catch { NSLog("UsageMeter: account log save failed: \(error.localizedDescription)") }
-        }
+        accountsChanged()
     }
 
     /// Remembers a reset seen at 00:00 UTC on the 1st; forgets it when one is seen at another time.
     private func updateSeenReset() {
         guard persistsHistory else { return }
-        switch history.seenBudgetReset() {
+        switch accountHistory.seenBudgetReset() {
         case .monthStart(let t) where seenReset.map({ t > $0 }) ?? true:
             seenReset = t
             UserDefaults.standard.set(t, forKey: Self.seenResetKey)
@@ -512,7 +602,7 @@ final class UsageModel: ObservableObject {
     /// (before it first ran, while the Mac was off). Each stretch is read once, off the main actor.
     private func readLogsForGaps(_ snap: UsageSnapshot) {
         guard persistsHistory, !readingLogs, let period = Self.budgetPeriod(snap) else { return }
-        let pts = history.budgetSeries(period.key, periodStart: period.start)
+        let pts = accountHistory.budgetSeries(period.key, periodStart: period.start)
         let missing = UsageHistory.gaps(in: pts, periodStart: period.start).filter { g in
             !logsCovered.contains { $0.contains(g.start) && $0.contains(g.end) }
         }
@@ -538,7 +628,7 @@ final class UsageModel: ObservableObject {
             switch key {
             case "five_hour": return 0
             case "seven_day": return 1
-            case "extra_usage": return 3
+            case "extra_usage": return s.hasOwnBudget ? -1 : 3   // a seat's own budget comes first
             default: return key.hasPrefix("seven_day_") ? 2 : 4
             }
         }

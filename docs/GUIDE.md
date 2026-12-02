@@ -75,6 +75,15 @@ the settings, how the app gets its data, installing, and the command-line reader
     session line in the week view, and an orange tick along the bottom of the long view, where
     each week's label counts them (`5h ×3`). Hover for when it was hit and how long it was blocked
     until the session reset ("at least" when the Mac was asleep around the reset).
+  - **Several accounts**: each Claude account keeps its own history. When you sign in to another
+    one, the popup says whose the history before was. **Carry it over** if you moved to the new
+    account for good, so the earlier history shows as the new account's; **Keep separate** if you
+    switch between accounts. A kept-apart account shows under its name below the signed-in one, as
+    it was when last seen ("last seen 1 Dec, 23:05": no projection), and **All · each account**
+    above the charts shows one of them alone. The numbers at the top and the menu bar are always
+    the signed-in account's.
+  - on an Enterprise seat with both a budget and a 5h session, the budget comes first (**Monthly
+    budget**), then the session.
 
   Claude's usage data only says "now", so the app records its own history from the first
   time it runs: one point per limit about every 10 minutes (and at every reset), in

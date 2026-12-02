@@ -16,29 +16,101 @@ import SwiftUI
 struct HistoryChart: View {
     @ObservedObject var model: UsageModel
     let now: Date
+    /// Which accounts' charts show: "all", or one account. Only the popup; the menu bar and the
+    /// numbers above are always the signed-in account's.
+    @ViewState private var shown = "all"
 
     var body: some View {
         if let s = model.snapshot {
             // Saved numbers end the curve (and start the projection) when they were fetched, not now.
             let asOf = model.showingSaved ? min(s.capturedAt, now) : now
-            if s.isBudgetOnly, let w = s.window("extra_usage"), w.spend != nil {
-                BudgetHistoryChart(window: w, history: model.history, logWeights: model.logWeights, now: asOf)
-            } else if s.window("seven_day") != nil || s.window("five_hour") != nil {
-                VStack(alignment: .leading, spacing: 12) {
-                    LimitsHistoryChart(history: model.history, week: s.window("seven_day"), session: s.window("five_hour"), now: asOf,
-                                       models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted())
-                    // Pro/Max extra usage: its own $ chart. No log estimates: most Claude Code activity
-                    // is covered by the plan, and the logs can't tell which part was paid extra.
-                    if let w = s.extraUsage {
-                        BudgetHistoryChart(window: w, history: model.history, logWeights: [], now: asOf, extra: true)
+            let me = model.accountLog.current.map { model.accountLog.owner($0.account) } ?? ""
+            let myKind = s.planKind
+            // Accounts of the signed-in one's kind first, then the most recently signed in.
+            let others = model.otherAccounts.enumerated().sorted {
+                ($0.element.kind == myKind ? 0 : 1, $0.offset) < ($1.element.kind == myKind ? 0 : 1, $1.offset)
+            }.map(\.element)
+            let pick = others.isEmpty || !([me] + others.map(\.id)).contains(shown) ? "all" : shown
+            VStack(alignment: .leading, spacing: 12) {
+                if !others.isEmpty {
+                    ModeSwitch(mode: $shown,
+                               options: [("all", "All"), (me, Self.short(model.accountName ?? "This account"))]
+                                   + others.map { ($0.id, Self.short(Self.name($0))) })
+                }
+                if pick == "all" || pick == me {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !others.isEmpty { AccountHeading(name: model.accountName ?? "This account", detail: "signed in") }
+                        AccountCharts(snapshot: s, history: model.accountHistory, logWeights: model.accountLogWeights, now: asOf)
                     }
+                }
+                ForEach(others) { a in
+                    if pick == "all" || pick == a.id {
+                        VStack(alignment: .leading, spacing: 6) {
+                            AccountHeading(name: Self.name(a), detail: "last seen " + Self.seen.string(from: a.lastSeen))
+                            AccountCharts(snapshot: a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func name(_ a: UsageModel.OtherAccount) -> String {
+        a.name ?? (a.id == AccountLog.earlier ? "Earlier account" : "Another account")
+    }
+
+    /// A chip's label: long organisation names would push the switch past the popup's width.
+    static func short(_ name: String) -> String { name.count > 16 ? String(name.prefix(15)) + "…" : name }
+
+    private static let seen: DateFormatter = {
+        let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = "d MMM, HH:mm"; return f
+    }()
+}
+
+/// An account's name above its charts, when there's more than one account.
+private struct AccountHeading: View {
+    let name: String
+    let detail: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name).font(.system(size: 11, weight: .semibold))
+            Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// One account's charts. `frozen`: an account that isn't signed in, shown as it was when last seen
+/// (`now` is then its last point): no projection, no log estimates.
+private struct AccountCharts: View {
+    let snapshot: UsageSnapshot
+    let history: UsageHistory
+    let logWeights: [UsageWeight]
+    let now: Date
+    var frozen = false
+
+    var body: some View {
+        let s = snapshot
+        if s.isBudgetOnly, let w = s.window("extra_usage"), w.spend != nil {
+            BudgetHistoryChart(window: w, history: history, logWeights: logWeights, now: now, frozen: frozen)
+        } else if s.window("seven_day") != nil || s.window("five_hour") != nil {
+            VStack(alignment: .leading, spacing: 12) {
+                // A seat's own budget (with a 5 h session) comes first. No log estimates yet: the
+                // gaps are only filled for a budget-only account.
+                if s.hasOwnBudget, let w = s.window("extra_usage") {
+                    BudgetHistoryChart(window: w, history: history, logWeights: [], now: now, frozen: frozen)
+                }
+                LimitsHistoryChart(history: history, week: s.window("seven_day"), session: s.window("five_hour"), now: now,
+                                   models: s.windows.map(\.key).filter { $0.hasPrefix("seven_day_") }.sorted(), frozen: frozen)
+                // Pro/Max extra usage: its own $ chart. No log estimates: most Claude Code activity
+                // is covered by the plan, and the logs can't tell which part was paid extra.
+                if !s.hasOwnBudget, let w = s.extraUsage {
+                    BudgetHistoryChart(window: w, history: history, logWeights: [], now: now, extra: true, frozen: frozen)
                 }
             }
         }
     }
 }
 
-/// Series colours from the validated reference palette (slot 1 blue, stepped per mode).
 enum ChartInk {
     static func series1(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0x39 / 255, green: 0x87 / 255, blue: 0xe5 / 255)
@@ -576,6 +648,8 @@ struct BudgetHistoryChart: View {
     let now: Date
     /// Pro/Max extra usage rather than an Enterprise/Team budget: titled so, and never estimated.
     var extra = false
+    /// An account that isn't signed in, as when last seen: no projection, no log estimates.
+    var frozen = false
     @AppStorage("budgetChartMode") private var savedMode = "total"
     @Environment(\.previewBudgetMode) private var previewMode
     @Environment(\.previewChartScale) private var previewScale
@@ -666,10 +740,10 @@ struct BudgetHistoryChart: View {
                                now: back == 0 ? now : end)
             } else {
                 BudgetLine(window: window, points: filled, start: start, reset: end, now: back == 0 ? now : end,
-                           limitName: extra ? "Limit" : "Budget", past: back > 0)
+                           limitName: extra ? "Limit" : "Budget", past: back > 0 || frozen)
             }
             if mode != "overview", let note = Self.footnote(filled, start: start,
-                                                            usesLogs: !extra && (day ? end > currentStart : back == 0)) {
+                                                            usesLogs: !extra && !frozen && (day ? end > currentStart : back == 0)) {
                 Text(note).font(.system(size: 10)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1076,6 +1150,8 @@ struct LimitsHistoryChart: View {
     let now: Date
     /// A model's own weekly limits ("seven_day_fable"): a line each, as far as there are colours (one today).
     var models: [String] = []
+    /// An account that isn't signed in, as when last seen: no projection.
+    var frozen = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.previewHover) private var previewHover
     @Environment(\.previewChartScale) private var previewScale
@@ -1098,7 +1174,7 @@ struct LimitsHistoryChart: View {
         let (start, end) = day ? Self.dayRange(now: now, back: back) : Self.weekRange(weekReset ?? now, back: back)
         let seriesEnd = back == 0 ? now : end
         let oldest = history.series("seven_day", from: .distantPast).first?.t
-        let projection = back > 0 ? nil
+        let projection = back > 0 || frozen ? nil
             : day ? session.flatMap { Self.sessionProjection($0, now: now, dayEnd: end) }
             : weekReset.flatMap { r in week.flatMap { Self.projection($0, reset: r, now: now) } }
         // Day: where each session reset (a dashed line), and the current session's start.

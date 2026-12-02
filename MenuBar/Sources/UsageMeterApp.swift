@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day] [back=N] [accounts] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -33,6 +33,13 @@ struct UsageMeterApp: App {
 /// Renders the data rows to an image for checking the layout without clicking the menu bar.
 @MainActor
 enum PreviewRenderer {
+    /// The signed-in account's part of the history, as the app uses it.
+    static func ownHistory(_ h: UsageHistory, kind: PlanKind?) -> UsageHistory {
+        guard let me = AccountIdentity.current() else { return h }
+        let log = AccountLog.load() ?? .starting(history: h, account: me, kind: kind, now: Date())
+        return log.current.map { h.history(for: log.owner($0.account), in: log) } ?? h
+    }
+
     static func run(output: String, live: Bool, offline: Bool, enterprise: Bool = false) -> Never {
         if let sheet = CommandLine.arguments.first(where: { $0.hasPrefix("sheet=") })?.dropFirst(6) {
             MenuBarSheet.write(String(sheet), output: output)
@@ -54,7 +61,7 @@ enum PreviewRenderer {
             // `seen`: as if the app had watched the budget reset at the start of this month.
             let monthStart = Spend.utc.date(from: Spend.utc.dateComponents([.year, .month], from: Date()))!
             snap = (CommandLine.arguments.contains("seen") ? r.confirmingAssumedReset(seen: monthStart) : r)
-                .withPriorPace(from: UsageHistory.load())   // as the app does, for early projections
+                .withPriorPace(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind))   // as the app does, for early projections
         } else {
             snap = enterprise ? .sampleEnterprise
                 : (CommandLine.arguments.contains("extra") ? UsageSnapshot.sampleWithExtra : UsageSnapshot.sample).withFableIf(CommandLine.arguments.contains("fable"))
@@ -70,11 +77,21 @@ enum PreviewRenderer {
         // signed out of Claude Code (the Sign in… row needs `panel`; the menu bar item fades).
         let signedOut = CommandLine.arguments.contains("signedout")
         let saved = signedOut || CommandLine.arguments.contains("saved")
+        // `accounts`: two made-up accounts. Live renders use the real account log, or work one out
+        // in memory (never saved) when the app hasn't written one yet.
+        var previewHistory: UsageHistory? = live ? UsageHistory.load() : nil
+        var accounts: AccountLog?
+        if live, let h = previewHistory {
+            accounts = AccountLog.load() ?? AccountIdentity.current().map { .starting(history: h, account: $0, kind: snap.planKind, now: Date()) }
+        } else if CommandLine.arguments.contains("accounts") {
+            let (h, log) = UsageHistory.sampleAccounts(for: snap)
+            previewHistory = h; accounts = log; logs = []
+        }
         let model = UsageModel(preview: snap,
                                problem: signedOut ? UsageModel.signedOutMessage : saved ? "Too many requests, will retry"
                                    : offline ? "Offline" : nil,
                                saved: saved, signedOut: signedOut,
-                               history: live ? UsageHistory.load() : nil, logWeights: logs)
+                               history: previewHistory, logWeights: logs, accounts: accounts)
         writeLabelPreview(model: model, output: output)
         if ["panel", "settings", "scene"].contains(where: CommandLine.arguments.contains) {
             writePanel(model: model, light: light, output: output)
