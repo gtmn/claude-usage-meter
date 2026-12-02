@@ -159,12 +159,15 @@ options that were ruled out, so they aren't tried again.
   their cents from a $1,000 limit ("$0 of $4,000 · $4,000 left"), where they're noise.
 - **A $ limit's reset between its amounts, an assumed one footnoted** (2026-12-02): "$413 used of
   $2,000 · resets 1 Jan* … $1,587 left", the outlook alone below, so a budget row has two lines,
-  not three. "Resets 1 Jan (assumed)" didn't fit there: a * and a one-line footnote ("* Assumed: not
-  in the usage data", the reason in its hover) while it's assumed, nothing once confirmed. Time used
-  goes between the amounts too; when both don't fit, it stays and the reset moves below (a runout
-  names its reset already, marked "reset*"). Whether it fits is measured with NSString in the
-  fonts it's drawn in, 20 pt to spare (SwiftUI draws a little wider): `ViewThatFits` measured the
-  outlook below too, which may wrap, so it always picked the fallback.
+  not three. "Resets 1 Jan (assumed)" didn't fit there: a * and a one-line footnote at the bottom,
+  under "Updated …" with the other small print ("* Reset assumed: not in the usage data", the reason
+  in its hover; first under the row, which took a line there), while it's assumed, nothing once
+  confirmed. Time used goes between the amounts too; when both don't fit, it stays and the reset
+  moves below (a runout names its reset already, marked "reset*"). `ViewThatFits` picks the first
+  choice whose amounts' line fits, the line below given no width of its own (it wraps): measured
+  with it, every choice was too wide. A first version measured with NSString and 20 pt to spare
+  instead, which was too careful: "$0 used of $4,000 · resets 1 Jan* · 6% of time … $4,000 left"
+  fits, and it put the reset below.
 - **The View menu's label says only what differs from the default** (2026-12-02): `View ▾`, `View:
   Left ▾`, `View: Together · Left ▾`; the menu spells the choices out ("In the limits chart", "Left
   of the limit"). "All · Together · Left" was cryptic, and the default said nothing the legends

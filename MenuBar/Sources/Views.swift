@@ -380,6 +380,13 @@ struct UsageRows: View {
                     .foregroundStyle(model.oauthProblem == nil ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // The * on an assumed reset ("resets 1 Jan*"), at the bottom with the other small print;
+            // why and until when in its hover. Gone once the reset is confirmed.
+            if model.snapshot?.windows.contains(where: { $0.resetIsAssumed && $0.resetsAt != nil }) == true {
+                Text("* Reset assumed: not in the usage data")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                    .help(WindowRow.assumedHelp)
+            }
         }
     }
 
@@ -445,25 +452,17 @@ struct WindowRow: View {
             if let spend = window.spend {
                 // The reset on the amounts' line where it fits ("$0 used of $4,000 · resets 1 Jan*"),
                 // the outlook (and time used) below; else as before, the reset on the line below.
-                // Between the amounts: the reset and time used where both fit, else time used alone
-                // (the reset goes below), measured on that line alone (the outlook below may wrap).
+                // Between the amounts: the reset and time used, else time used alone, else the reset
+                // alone; what's left out goes below. SwiftUI picks the first whose amounts' line fits
+                // (the line below has no width of its own here: it wraps).
                 let reset = window.popupReset(now: now)
-                let both = [reset, time].compactMap { $0 }
-                if reset != nil, Self.fits(spend, both) {
-                    amounts(spend, between: both)
-                    outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs, resetShown: false), time: nil)
-                } else if let time, Self.fits(spend, [time]) {
-                    amounts(spend, between: [time])
-                    outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: nil)
-                } else {
-                    amounts(spend, between: [])
-                    outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
-                }
-                if window.resetIsAssumed {
-                    // Short: why and until when in its hover.
-                    Text("* Assumed: not in the usage data")
-                        .font(.system(size: 10)).foregroundStyle(.secondary)
-                        .helpIfAny(resetHelp)
+                let below = window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs, resetShown: false)
+                let full = window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs)
+                ViewThatFits(in: .horizontal) {
+                    if let reset, let time { row(spend, between: [reset, time], below: below, time: nil) }
+                    if let time { row(spend, between: [time], below: full, time: nil) }
+                    if let reset { row(spend, between: [reset], below: below, time: time) }
+                    row(spend, between: [], below: full, time: time)
                 }
             } else {
                 outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
@@ -471,17 +470,12 @@ struct WindowRow: View {
         }
     }
 
-    /// The amounts' line with the reset fits the popup's width (356 pt less its padding): measured
-    /// with the fonts it's drawn in, 8 pt between the two sides at least.
-    static func fits(_ spend: Spend, _ between: [String]) -> Bool {
-        let whole = spend.limit.amount >= 1000
-        func width(_ s: String, _ font: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
-        let small = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        let used = width(spend.used.formatted(whole: whole), .monospacedDigitSystemFont(ofSize: 13, weight: .semibold))
-        let middle = width("used of \(spend.limit.formatted(whole: whole))" + between.map { " · " + $0 }.joined(), small)
-        let left = width("\(spend.remaining.formatted(whole: whole)) left", small)
-        // 20 pt to spare: SwiftUI draws these a little wider than NSString measures them.
-        return used + 4 + middle + 8 + left + 20 <= UsagePanel.width - 2 * UsagePanel.padding
+    /// The amounts' line and the line below it, for one choice of what goes between the amounts.
+    private func row(_ spend: Spend, between: [String], below: String, time: String?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            amounts(spend, between: between)
+            outlookLine(below, time: time).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     /// "$12.40 used of $50.00 · resets 1 Jan* … $37.60 left"; no cents once the limit is $1,000 or more.
@@ -511,12 +505,12 @@ struct WindowRow: View {
         }
     }
 
+    static let assumedHelp = "Claude's usage data doesn't say when this budget resets, so 00:00 UTC on the 1st is assumed "
+        + "until the app sees a reset happen then. Or set up statusline-snapshot.sh (see README) "
+        + "and use Claude Code in Terminal once to get the real date."
+
     private var resetHelp: String {
-        if window.resetIsAssumed {
-            return "Claude's usage data doesn't say when this budget resets, so 00:00 UTC on the 1st is assumed "
-                + "until the app sees a reset happen then. Or set up statusline-snapshot.sh (see README) "
-                + "and use Claude Code in Terminal once to get the real date."
-        }
+        if window.resetIsAssumed { return Self.assumedHelp }
         if let seen = window.resetSeen {
             let f = DateFormatter(); f.locale = HumanTime.en; f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "d MMM"
             return "Claude's usage data doesn't say when this budget resets. The app saw it reset at "

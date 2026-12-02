@@ -36,8 +36,8 @@ the settings, how the app gets its data, installing, and the command-line reader
     fits, e.g. *$12.40 used of $50.00 · resets 1 Jan … $37.60 left*; without cents from a $1,000 limit
     (*$413 used of $2,000 · resets 1 Jan … $1,587 left*). With **Time used** on, *· 6% of time* goes
     there too; if both don't fit, the time stays and the reset moves to the line below. An assumed reset
-    is marked *resets 1 Jan\** with a footnote, *\* Assumed: not in the usage data* (hover for why), both
-    gone once the real date is known.
+    is marked *resets 1 Jan\**, with a footnote at the bottom under *Updated …*: *\* Reset assumed: not in
+    the usage data* (hover for why), both gone once the real date is known.
   - one line: the outlook where it says something, and the reset once, e.g. *On track for about
     45% · resets 20:09*, *Limit reached · resets tomorrow 04:59*, *Runs out Saturday morning, 8 h
     before Saturday's reset*, or only *Resets 20:09* (at 0%). A limit that resets with the one above
