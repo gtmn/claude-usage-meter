@@ -5,8 +5,11 @@ whether you'll run out before the reset: the 5-hour session and weekly limits on
 on Enterprise/Team seats. No browser cookie to paste: it reuses the login that
 [Claude Code](https://claude.com/claude-code) already keeps on your Mac.
 
-> **Unofficial.** Not affiliated with or endorsed by Anthropic. It relies on an
-> undocumented endpoint that may change or stop working at any time.
+> [!WARNING]
+> **Unofficial, and mostly written with AI.** Not affiliated with or endorsed by Anthropic. Built
+> largely with AI coding tools and reviewed lightly, with no security audit. It reads the login
+> Claude Code keeps in your Keychain and calls an undocumented endpoint that may change or stop
+> working at any time. Read the code before you trust it with your account.
 
 <img src="docs/screenshots/hero.png" width="412" alt="The popup opened under the menu bar item: the item shows 5h 20% →35% and 7d 60% →105%; the popup has Session 5 h at 20%, on track for about 35%, Week all models at 60% in yellow, runs out Friday morning, a line graph of the week with a dashed projection to 100%, and the Menu bar item settings below, with Projection set to Beside">
 
