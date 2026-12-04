@@ -31,6 +31,9 @@ enum MenuBarSheet {
             note: "What's left of its monthly limit; the bar fills with what's left."),
         Row(caption: "Indicator: Dot · Extra usage item: Bar, Amount", args: ["extra", "dots", "extrastyle=bars", "extranumber=amount"],
             note: "Its own settings: here the limits as dots, extra usage as a bar."),
+        Row(caption: "Extra usage item · used up", args: ["extra", "extraout", "extrashow=risk"],
+            note: "Its monthly limit reached: \"out\" until the reset. Show: When at risk keeps the item away until "
+                + "it's projected to run out, or has."),
         Row(caption: "Indicator: Dot · Colours: Alerts · Projection: On", args: ["dots", "alerts", "beside"],
             note: "A dot only beside a limit heading for 80% or more: 7d, not the session."),
         Row(caption: "The same, the session projected to run out", args: ["dots", "alerts", "beside", "runout"],
@@ -146,6 +149,6 @@ enum MenuBarSheet {
     /// The sample numbers a row's arguments ask for, as `--render-preview` picks them.
     private static func snapshot(_ args: [String]) -> UsageSnapshot {
         args.contains("enterprise") ? .sampleEnterprise(over: args.contains("over"))
-            : args.contains("extra") ? .sampleWithExtra : .sample(args)
+            : args.contains("extra") ? .sampleWithExtra(args) : .sample(args)
     }
 }

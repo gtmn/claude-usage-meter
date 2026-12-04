@@ -71,15 +71,22 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
+    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
+    @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
+    @AppStorage(UsagePanel.closedSectionsKey) private var closedSections = ""
+    @AppStorage(ExtraUsageView.placeKey) private var extraPlace = "separate"
+    @AppStorage(ExtraUsageView.showsKey) private var extraChartShows = "used"
+    @AppStorage(ExtraUsageView.unitKey) private var extraUnit = "auto"
 
     var body: some View {
         let snapshot = model.snapshot
         let budget = snapshot?.isBudgetOnly == true
+        let style = MenuBarImage.Style(saved: menuBarStyle)
+        let projectionOn = MenuBarImage.Projection(saved: projection) == .on
         VStack(alignment: .leading, spacing: 5) {
-            Text("Menu bar item").font(.system(size: 11, weight: .semibold))
+            header("menubar", "Usage in menu bar", summary: menuBarSummary(snapshot, style: style, budget: budget, projectionOn: projectionOn))
+            if isOpen("menubar") {
             // Combinations that would leave the menu bar item empty (nothing to click) are greyed out.
-            let style = MenuBarImage.Style(saved: menuBarStyle)
-            let projectionOn = MenuBarImage.Projection(saved: projection) == .on
             let empty = "Nothing would show in the menu bar: turn on Number or Projection first"
             row("Indicator") {
                 ModeSwitch(mode: Binding(get: { style.rawValue }, set: { menuBarStyle = $0 }),
@@ -140,8 +147,118 @@ struct MenuBarSettings: View {
             }
             .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
             .padding(.top, 1)
-            if snapshot?.extraUsage != nil { extraUsageItem(main: style) }
+            }
+            if snapshot?.extraUsage != nil {
+                header("extra", "Extra usage in menu bar", summary: extraSummary(main: style))
+                if isOpen("extra") { extraUsageItem(main: style) }
+            }
+            header("graphs", "Bars and graphs in popup", summary: graphsSummary(snapshot))
+            if isOpen("graphs") { graphs(snapshot) }
         }
+    }
+
+    // MARK: Groups: open by default, each folds on its own (remembered), a closed one summed up on its heading line.
+
+    private var closed: Set<String> { Set(closedSections.split(separator: ",").map(String.init)) }
+    private func isOpen(_ id: String) -> Bool { !closed.contains(id) }
+
+    private func header(_ id: String, _ title: String, summary: String) -> some View {
+        Button {
+            var c = closed
+            if isOpen(id) { c.insert(id) } else { c.remove(id) }
+            withAnimation(.easeInOut(duration: 0.15)) { closedSections = c.sorted().joined(separator: ",") }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen(id) ? 90 : 0))
+                    .frame(width: 10)
+                Text(title).font(.system(size: 11, weight: .semibold))
+                if !isOpen(id) {
+                    Text(summary).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, id == "menubar" ? 0 : 6)
+        .help(isOpen(id) ? "Fold these settings" : "Show these settings")
+    }
+
+    /// "Bars · Colour · 5h · % · →": what the closed group is set to.
+    private func menuBarSummary(_ s: UsageSnapshot?, style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> String {
+        var parts = [style.name(single: budget)]
+        if style != .text { parts.append(MenuBarImage.Palette(saved: palette).name) }
+        if s?.window("five_hour") != nil && s?.window("seven_day") != nil, MenuBarImage.Limits(saved: limits) != .both {
+            parts.append(MenuBarImage.Limits(saved: limits).name)
+        }
+        if showPercent { parts.append(budget ? MenuBarImage.BudgetAs(saved: budgetAs).name : "%") }
+        if projectionOn { parts.append("projection") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func extraSummary(main: MenuBarImage.Style) -> String {
+        let show = MenuBarImage.ExtraShow(saved: extraShow)
+        guard show != .off else { return show.name }
+        let number = MenuBarImage.ExtraLook.number(saved: extraNumber)
+        return [show.name, extraStyle == "same" ? "Same" : MenuBarImage.ExtraLook.style(saved: extraStyle, main: main).name(single: true),
+                number == "off" ? nil : MenuBarImage.BudgetAs(saved: number).name, extraCounts == "left" ? "Left" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func graphsSummary(_ s: UsageSnapshot?) -> String {
+        var parts: [String] = []
+        if let name = modelWeekName(s) { parts.append("\(name) \(MenuBarImage.ModelWeekShow(saved: modelShow).name.lowercased())") }
+        if s?.extraUsage != nil {
+            let v = ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit)
+            parts.append("extra " + (v.together ? "in the limits chart" : "own chart"))
+            if v.left { parts.append("left") }
+        }
+        if showTimeUsed { parts.append("time used") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "Fable": the first model's own week, when there's a 7 d week beside it.
+    private func modelWeekName(_ s: UsageSnapshot?) -> String? {
+        guard let s, s.window("seven_day") != nil,
+              let key = s.windows.map(\.key).filter({ $0.hasPrefix("seven_day_") }).sorted().first else { return nil }
+        return key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    /// Settings → Bars and graphs: what the popup's bars and charts show.
+    @ViewBuilder private func graphs(_ snapshot: UsageSnapshot?) -> some View {
+        // A model's own week (Fable): its bar and its line, beside the 7 d week; without a 7 d week it is the week.
+        if let name = modelWeekName(snapshot) {
+            row(name, help: "\(name)'s own weekly limit: its bar above the charts and its line in the 5h/7d chart. "
+                + "When used: only once it's above 0% this week (the line: where it was used in the period shown). Off: neither.") {
+                ModeSwitch(mode: Binding(get: { MenuBarImage.ModelWeekShow(saved: modelShow).rawValue }, set: { modelShow = $0 }),
+                           options: MenuBarImage.ModelWeekShow.allCases.map { ($0.rawValue, $0.name) })
+            }
+        }
+        // Extra usage's chart (Pro/Max with extra usage): where it shows, used or left, % or money.
+        if let spend = snapshot?.extraUsage?.spend {
+            let v = ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit)
+            row("Extra usage", help: "Own chart: a $ chart of its own under the 5h/7d one. In limits: a neutral line in the "
+                + "5h/7d chart, in % of its monthly limit, so work going on while the session or week is at 100% shows as money spent.") {
+                ModeSwitch(mode: Binding(get: { v.together ? "together" : "separate" }, set: { extraPlace = $0 }),
+                           options: [("separate", "Own chart"), ("together", "In limits")])
+            }
+            row("Counts", help: "Used: up from $0. Left: down from its monthly limit (labels \"$38 left · $12 used\"). "
+                + "Per day and the long view stay what was spent.") {
+                ModeSwitch(mode: Binding(get: { v.left ? "left" : "used" }, set: { extraChartShows = $0 }),
+                           options: [("used", "Used"), ("left", "Left")])
+            }
+            row("Unit", help: "% of its monthly limit or money. By default money in its own chart and % in the limits chart.") {
+                ModeSwitch(mode: Binding(get: { v.percent ? "percent" : "money" }, set: { extraUnit = $0 }),
+                           options: [("percent", "%"), ("money", currencySymbol(spend.limit.currency))])
+            }
+        }
+        Toggle("Time used under each bar", isOn: $showTimeUsed)
+            .help("How much of each limit's window has gone by (· 62% of time), where the pace tick is. "
+                  + "Off: only in the tick's hover.")
+            .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
+            .padding(.top, 1)
     }
 
     /// The extra usage item's own settings (Pro/Max with extra usage turned on). Colours and Labels
@@ -151,9 +268,10 @@ struct MenuBarSettings: View {
         let look = MenuBarImage.ExtraLook.style(saved: extraStyle, main: main)
         let number = MenuBarImage.ExtraLook.number(saved: extraNumber)
         let projectionOn = MenuBarImage.Projection(saved: extraProjection) == .on
-        Text("Extra usage item").font(.system(size: 11, weight: .semibold)).padding(.top, 6)
-        row("Show", help: "Your extra usage as its own $ item next to the 5h and 7d one. When used: from the first "
-            + "cent this month until the monthly reset (it stays at $0 until a limit runs out). Always: also at $0.") {
+        row("Show", help: "Your extra usage as its own $ item next to the 5h and 7d one. When at risk: only while it's "
+            + "projected to run out before the monthly reset, or once it has (then it says \"out\" until the reset). "
+            + "When used: from the first cent this month until the monthly reset (it stays at $0 until a limit runs out). "
+            + "Always: also at $0.") {
             ModeSwitch(mode: Binding(get: { show.rawValue }, set: { extraShow = $0 }),
                        options: MenuBarImage.ExtraShow.allCases.map { ($0.rawValue, $0.name) })
         }
@@ -224,9 +342,15 @@ struct UsagePanel: View {
     /// found; closing them is remembered).
     @AppStorage(UsagePanel.settingsShownKey) private var settingsShown = true
     static let settingsShownKey = "settingsShown"
+    /// The settings groups folded by hand ("menubar", "extra", "graphs", comma-separated); all open by default.
+    static let closedSectionsKey = "settingsClosedSections"
+    /// The settings' own height and the rest of the popup's, measured, so the settings scroll only
+    /// when the whole popup would be taller than the screen (`settingsHeight`).
+    @ViewState private var settingsNatural: CGFloat = 0
+    @ViewState private var panelHeight: CGFloat = 0
+    @ViewState private var settingsFrame: CGFloat = 0
     @AppStorage(Updater.enabledKey) private var checkForUpdates = false
     @AppStorage(SignInNotifier.enabledKey) private var notifySignedOut = true
-    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
@@ -262,7 +386,15 @@ struct UsagePanel: View {
 
             if settingsShown {
                 Divider()
-                MenuBarSettings(model: model)
+                ScrollView(.vertical) {
+                    MenuBarSettings(model: model)
+                        .background(GeometryReader { g in Color.clear.preference(key: SettingsHeightKey.self, value: g.size.height) })
+                }
+                .scrollIndicators(.automatic)
+                .frame(height: settingsHeight)
+                .background(GeometryReader { g in Color.clear.preference(key: SettingsFrameKey.self, value: g.size.height) })
+                .onPreferenceChange(SettingsHeightKey.self) { settingsNatural = $0 }
+                .onPreferenceChange(SettingsFrameKey.self) { settingsFrame = $0 }
                 if !model.carriedAccounts.isEmpty {
                     Divider()
                     CarriedAccountsRow(model: model)
@@ -275,16 +407,14 @@ struct UsagePanel: View {
         .background { Button("") { NSApp.terminate(nil) }.keyboardShortcut("q").hidden() }
         .padding(Self.padding)
         .frame(width: Self.width)
+        .background(GeometryReader { g in Color.clear.preference(key: PanelHeightKey.self, value: g.size.height) })
+        .onPreferenceChange(PanelHeightKey.self) { panelHeight = $0 }
         .onAppear { model.refreshIfStale() }
     }
 
     /// The settings' last row: open at login (or how it's opened) and Quit.
     private var appRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Time used under each bar", isOn: $showTimeUsed)
-                .toggleStyle(.checkbox)
-                .help("How much of each limit's window has gone by (· 62% of time), where the pace tick is. "
-                      + "Off: only in the tick's hover.")
             HStack(spacing: 8) {
                 Toggle("Check for updates", isOn: $checkForUpdates)
                     .toggleStyle(.checkbox)
@@ -333,6 +463,7 @@ struct UsagePanel: View {
 
 /// The data part of the panel (no AppKit-backed controls, so it can also be rendered to an image).
 struct UsageRows: View {
+    @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
     @ObservedObject var model: UsageModel
 
     var body: some View {
@@ -351,12 +482,15 @@ struct UsageRows: View {
                 // Re-render every minute so outlooks ("in 40 min") stay current between fetches.
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
                     VStack(alignment: .leading, spacing: 10) {
-                        let windows = model.orderedWindows
+                        let windows = model.orderedWindows.filter { w in
+                            model.snapshot.map { MenuBarImage.ModelWeekShow(saved: modelShow).shows(w, in: $0) } ?? true
+                        }
                         ForEach(Array(windows.enumerated()), id: \.element.id) { i, w in
                             WindowRow(window: w,
                                       budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: ctx.date,
                                       asOf: model.showingSaved ? model.snapshot?.capturedAt : nil,
-                                      sameResetAs: i > 0 ? WindowRow.sameReset(w, above: windows[i - 1]) : nil)
+                                      sameResetAs: i > 0 ? WindowRow.sameReset(w, above: windows[i - 1]) : nil,
+                                      extra: model.snapshot?.extraAtFull(w, history: model.history))
                         }
                         HistoryChart(model: model, now: ctx.date)
                             .padding(.top, 2)
@@ -417,6 +551,8 @@ struct WindowRow: View {
     var asOf: Date? = nil
     /// The row above resets at the same time: "the week" (see `UsageWindow.popupLine`).
     var sameResetAs: String? = nil
+    /// At 100%: whether extra usage carries on (see `UsageSnapshot.extraAtFull`), on a line of its own.
+    var extra: ExtraAtFull? = nil
     /// "· 62% of time" after the line (a setting, off by default: the pace tick shows it).
     static let timeUsedKey = "popupShowsTimeUsed"
     @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
@@ -467,6 +603,14 @@ struct WindowRow: View {
             } else {
                 outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
             }
+            if let extra {
+                Label(extra.line, systemImage: extra.blocks ? "exclamationmark.circle" : "dollarsign.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(extra.blocks ? Color.orange : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(extra.blocks ? "Work stops until the limit resets."
+                          : "Past a plan limit, Claude goes on at API prices, paid from extra usage up to its monthly limit.")
+            }
         }
     }
 
@@ -510,6 +654,23 @@ struct WindowRow: View {
         + "and use Claude Code in Terminal once to get the real date."
 
     private var resetHelp: String {
+        [forecastHelp, resetOnlyHelp].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// What extra usage's projection rests on (`ExtraForecast`).
+    private var forecastHelp: String {
+        guard let f = window.forecast, let spend = window.spend else { return "" }
+        guard let perHour = f.perHour else {
+            return "Extra usage is only spent while the 5h session or the week is at 100%. None was spent at 100% "
+                + "in the last 4 weeks yet, so there's nothing to project from."
+        }
+        let rate = Money(minor: Int64(perHour.rounded()), exponent: spend.limit.exponent, currency: spend.limit.currency).formatted
+        return "Projected from the time at 100% ahead: about \(Int(f.hoursAhead.rounded())) h at \(rate) an hour "
+            + "(what an hour at 100% has cost in the last 4 weeks). After this week: a limit at 100% "
+            + "\(Int((f.fullShare * 100).rounded()))% of the time, as in the last 4 weeks."
+    }
+
+    private var resetOnlyHelp: String {
         if window.resetIsAssumed { return Self.assumedHelp }
         if let seen = window.resetSeen {
             let f = DateFormatter(); f.locale = HumanTime.en; f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "d MMM"
@@ -710,4 +871,40 @@ enum Install {
     /// launchd names the job in XPC_SERVICE_NAME; `brew services` jobs are "sh.brew.<formula>".
     static let byBrewServices = ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"]?.hasPrefix("sh.brew.") ?? false
     static var loginNote: String? { byBrewServices ? "Opens at login (brew)" : nil }
+}
+
+/// The settings' natural height, measured inside their scroll view.
+private struct SettingsHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The settings' scroll view's height as laid out.
+private struct SettingsFrameKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The whole popup's height.
+private struct PanelHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+extension UsagePanel {
+    /// The usable height of the screen the popup opens on (without the menu bar and Dock), less a
+    /// margin. `screen=700` in renders pretends a smaller one.
+    static var screenHeight: CGFloat {
+        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("screen=") }), let h = Double(arg.dropFirst(7)) { return h }
+        return (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
+    }
+
+    /// The settings at their full height while the popup fits on the screen; else as much as fits
+    /// (at least 160 pt), the rest scrolling. The rest of the popup is the measured height less the
+    /// settings' current height, so one step settles it.
+    var settingsHeight: CGFloat {
+        let rest = max(panelHeight - settingsFrame, 0)
+        let room = Self.screenHeight - 24 - rest
+        return settingsNatural == 0 ? 0 : max(min(settingsNatural, room), min(settingsNatural, 160))
+    }
 }

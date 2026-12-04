@@ -41,9 +41,12 @@ extension UsageSnapshot {
     }
 
     /// Pro/Max with extra usage turned on: the sample plus a monthly $ limit (`--sample extra`).
-    static var sampleWithExtra: UsageSnapshot {
-        let spend = Spend(used: Money(minor: 1240, exponent: 2, currency: "USD"),
-                          limit: Money(minor: 5000, exponent: 2, currency: "USD"))
+    /// `extraout`: its monthly limit used up.
+    static var sampleWithExtra: UsageSnapshot { sampleWithExtra(CommandLine.arguments) }
+    static func sampleWithExtra(_ args: [String]) -> UsageSnapshot {
+        let out = args.contains("extraout")
+        let spend = Spend(used: Money(minor: out ? 5000 : 1240, exponent: 2, currency: "USD"),
+                          limit: Money(minor: 5000, exponent: 2, currency: "USD"), limitReached: out)
         let s = sample
         return UsageSnapshot(source: s.source, capturedAt: s.capturedAt, windows: s.windows + [
             UsageWindow(key: "extra_usage", percent: spend.percent, resetsAt: Spend.assumedReset(after: Date()),
@@ -400,7 +403,7 @@ final class UsageModel: ObservableObject {
         seenReset = UserDefaults.standard.object(forKey: Self.seenResetKey) as? Date
         // The last good numbers, until the first fetch succeeds; the footer says how old they are.
         if let saved = LastUsage.load() {
-            snapshot = saved.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory)
+            snapshot = saved.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory).withExtraForecast(from: accountHistory)
             showingSaved = true
         }
         refresh()
@@ -471,7 +474,7 @@ final class UsageModel: ObservableObject {
                 }
                 recordHistory(snap)
                 updateSeenReset()
-                snapshot = snap.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory)
+                snapshot = snap.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory).withExtraForecast(from: accountHistory)
                 showingSaved = false
                 error = nil
             } else {

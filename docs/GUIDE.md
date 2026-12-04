@@ -52,23 +52,35 @@ the settings, how the app gets its data, installing, and the command-line reader
 - **Pro/Max with extra usage turned on:** the same $ amounts appear as an *Extra usage*
   row below the 5h and 7d limits, with its own graph under the 5h/7d one (recorded only:
   Claude Code's logs can't tell which activity was paid extra). Its labels say what's left of the
-  monthly limit too ("$12 · $38 left"; the hover "used $12.40 · $37.60 left"). The View menu has
-  three choices for it:
-  - **Extra usage: In the limits chart** (Together) makes it a neutral line (light grey in dark mode, dark grey in light) in the
+  monthly limit too ("$12 · $38 left"; the hover "used $12.40 · $37.60 left"). Three settings
+  for it, under **Bars and graphs in popup**:
+  - **Extra usage: In limits** (Together) makes it a neutral line (light grey in dark mode, dark grey in light) in the
     5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
     flat at 100% shows as money being spent. Day and Week only; the long view leaves it out. The line starts
-    where the spending did; with none in the day or week shown, it's left out (its row above says $0). **In a chart of its own** (Separate, the default) keeps its own graph; a day
+    where the spending did; with none in the day or week shown, it's left out (its row above says $0). **Own chart** (Separate, the default) keeps its own graph; a day
     or month with none says "Extra usage: none this month ($50 limit)" instead of a flat line at $0.
-  - **Extra usage shows: Left of the limit** counts it down from the limit instead of up from $0
+  - **Counts: Left** counts it down from the limit instead of up from $0
     (labels "$38 left · $12 used", the projection "≈ $0 left"); **Used** is the default. Day and
     Month (and the line in the limits chart); Per day and the long view stay what was spent.
-  - **Extra usage in: % of the limit or $**: its own graph is in $ and the line in the limits chart
+  - **Unit: % or $**: its own graph is in $ and the line in the limits chart
     in % unless you pick the other; in % the axis and labels are shares of the limit, in $ the line
     in the limits chart is labelled in money ("Extra $12", the legend entry's hover "$50 = 100%"). Per day stays
     in $.
 
+  Its projection isn't an even pace over the month: extra usage is only spent while the session or
+  the week is at 100%. So it's what's spent, plus the hours at 100% ahead times what an hour at 100%
+  has cost in the last 4 weeks. The hours ahead: from when the session or the week is projected to run
+  out (or now, when full) to its reset, then, after this week's reset, the share of time a limit was at
+  100% in the last 4 weeks. Its hover gives those numbers. Until extra usage has been spent at 100%
+  once, it says so instead of projecting.
+
   In the menu bar it gets a `$` item of its own next to the 5h/7d one (see [Settings](#settings)):
   by default only once this month's extra usage is above $0.
+
+  Under a session or weekly limit at 100%, the popup says whether work goes on: **Now on extra
+  usage · $12.40 of $50.00 used, $37.60 left** once its amount rose since the limit filled (from the
+  history), **Extra usage takes over · $37.60 of $50.00 left** before that, and in orange **Extra
+  usage used up too ($50.00 limit)** or **Extra usage is off** when work stops until the reset.
 - **History graph** in the popup, a line over time like a temperature curve:
   - on an Enterprise/Team seat, money spent across the budget period, with a dashed
     projection to the reset (and the budget line once the curve gets near it): **Month** (or
@@ -117,7 +129,7 @@ the settings, how the app gets its data, installing, and the command-line reader
     other accounts' budgets in its currency, its legend saying which line is extra usage and which a
     budget: extra usage is only what went past the plan's limits, a budget is all usage, so they're
     never added up. There it's always money used; Left and % apply to its graph on its own (pick the
-    account in the View menu). With extra usage **In the limits chart**, other accounts' budgets go
+    account in the View menu). With extra usage **In limits**, other accounts' budgets go
     there too, each as % of its own budget (a thin neutral line, "Earlier budget", or named by account
     with several; its size on hover over the legend, the amount in the chart's hover), instead of a $
     chart under their name. The legend fits on one line where it can (shorter names: Week, Session,
@@ -127,10 +139,8 @@ the settings, how the app gets its data, installing, and the command-line reader
     signed-in account isn't in is named by the account that leads it ("last seen 1 Dec, 23:05").
     Budgets in another currency get their own charts. The numbers at the top and the menu bar are
     always the signed-in account's.
-  - **View** (above the charts, with more than one account or with extra usage): `View ▾`, or with
-    what differs from the default (All, extra usage in a chart of its own, Used, the chart's own unit)
-    `View: Left ▾`, `View: Together · Left ▾`. Its menu picks the accounts (**All**,
-    or one account's charts alone), how extra usage shows (above), and **Carry over into …**, which joins an
+  - **View** (above the charts, with more than one account): `View ▾`, or `View: <account> ▾` with one
+    picked. Its menu picks the accounts (**All**, or one account's charts alone) and **Carry over into …**, which joins an
     account to the signed-in one later on, also after Keep separate. **Separate** in the settings
     (**Accounts**, shown once one is carried over) undoes it. Carrying over is only offered between
     accounts with the same kind of limit (two $ budgets, or two Pro/Max plans). The range switch on
@@ -190,9 +200,11 @@ into a session: *Runs out around 10:52*.
 ## Settings
 
 The gear button at the top of the popup shows or hides the settings (open on first start;
-the app remembers when you close them). They sit under the graph: **Menu bar item**, one setting per row,
-**Extra usage item** (with extra usage turned on), then **Time used under each bar**, **Open at login**, **Check for updates**, **Notify when signed out** and **Quit** (⌘Q also quits while the popup is open).
-Hover over a control to see what it does.
+the app remembers when you close them). They sit under the graph: **Usage in menu bar**, one setting per row,
+**Extra usage in menu bar** (with extra usage turned on), **Bars and graphs in popup**, then **Open at login**, **Check for updates**, **Notify when signed out** and **Quit** (⌘Q also quits while the popup is open).
+Hover over a control to see what it does. All three groups are open; click a group's heading to fold it (the
+app remembers), and a folded group sums up its settings on its heading line (`Bars · Colour · %`).
+When the popup would be taller than the screen, the settings scroll inside it.
 
 - **Indicator**: Bars, Circle, Dots, Gauge or Off (on a $ budget: Bar and Dot). With Dots or Off the
   item needs a number or the projection, so the choices that would leave it empty are greyed out.
@@ -207,12 +219,14 @@ Hover over a control to see what it does.
 - **Labels** and **Pace tick** (only for Bars and Circle, which have a bar or ring to put it on). On a $ budget there's no Labels setting and no `$` label: one bar
   needs no label, and the amount (`$306`) has its own `$`.
 
-**Extra usage item** (Pro/Max with extra usage turned on): a `$` item beside the limits, with its own settings.
+**Extra usage in menu bar** (Pro/Max with extra usage turned on): a `$` item beside the limits, with its own settings.
 Colours and Labels are the limits' item's, so the two still read as one.
 
 - **Show**: **When used** (the default) shows it from the first cent spent this month until the monthly
-  reset: it stays at $0 until a limit runs out, and a `$ 0%` item would only take room. **Always** shows
-  it at $0 too; **Off** never.
+  reset: it stays at $0 until a limit runs out, and a `$ 0%` item would only take room. **When at risk**
+  shows it only while it's projected to run out before the monthly reset, or once it has. **Always**
+  shows it at $0 too; **Off** never. Once its monthly limit is used up, the item says `out` in red
+  instead of its number, until the reset.
 - **Indicator**: **Same** as the limits' item (the default), or its own Bar, Circle, Dot, Gauge or Off,
   e.g. the limits as Dots and extra usage as a bar.
 - **Number**: `%` of its monthly limit, the amount (`$60`) or off (the bar or ring alone).
@@ -225,13 +239,24 @@ Colours and Labels are the limits' item's, so the two still read as one.
   below that pace, then jumps.
 - **Pace tick** (only for Bar and Circle): where it would be by now at that even pace.
 
+**Bars and graphs in popup**: what the popup's bars and charts show.
+
+- **Extra usage**, **Counts** and **Unit** (with extra usage turned on): its chart, see
+  [above](#what-it-shows).
+
+- **Fable** (with a model's own weekly limit beside the 7 d week): its bar above the charts and its
+  line in the 5h/7d chart. **When used** (the default) shows them only once it's above 0% this week
+  (the line: where it was used in the day or week shown), **Always** also at 0%, **Off** never. On an
+  account without a 7 d week, a model's week is the week itself, so the setting isn't offered.
+- **Time used under each bar**: how much of each limit's window has gone by (`· 62% of time`).
+
 With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'
 Number and Projection, and before 0.2.2 their When ahead and Pace tick; each update copies them, so it looks
 the same until you change it.
 
 | Pro / Max | Enterprise / Team |
 |---|---|
-| <img src="screenshots/settings-pro-max.png" width="356" alt="Menu bar item settings, one per row: Indicator Bars, Circle, Dots, Gauge or Off; Colours Colour, Alerts or Mono; Limits Both, 5h or 7d; Number % or Off; Projection Off or On; When ahead Off, +N, time left or early; checkboxes Labels and Pace tick; then Extra usage item: Show Off, When used or Always; Indicator Same, Bar, Circle, Dot, Gauge or Off; Number %, Amount or Off; Counts Used or Left; Projection Off or On; When ahead Off, +N, time left or early; checkbox Pace tick"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
+| <img src="screenshots/settings-pro-max.png" width="356" alt="Usage in menu bar settings, one per row: Indicator Bars, Circle, Dots, Gauge or Off; Colours Colour, Alerts or Mono; Limits Both, 5h or 7d; Number % or Off; Projection Off or On; When ahead Off, +N, time left or early; checkboxes Labels and Pace tick; then Extra usage in menu bar: Show Off, When at risk, When used or Always; Indicator Same, Bar, Circle, Dot, Gauge or Off; Number %, Amount or Off; Counts Used or Left; Projection Off or On; When ahead Off, +N, time left or early; checkbox Pace tick; then Bars and graphs in popup: Fable Always, When used or Off; Extra usage Own chart or In limits; Counts Used or Left; Unit % or $; checkbox Time used under each bar"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
 
 **Updates.** With **Check for updates** on, a newer version shows under the popup's title, with
 what's new and an **Update** button that installs it the way your copy came. A Homebrew copy

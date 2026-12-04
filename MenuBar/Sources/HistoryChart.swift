@@ -51,19 +51,9 @@ struct HistoryChart: View {
             let blocks = picked.map { a in
                 [ChartBlock(id: a.id, heading: (Self.name(a), "last seen " + Self.seen.string(from: a.lastSeen)), charts: plan.charts(of: a))]
             } ?? (pick == "all" && !others.isEmpty ? plan.shared() : [ChartBlock(id: "me", charts: plan.own())])
-            // The extra usage choices while extra usage is on show; used or left and the unit only
-            // where a chart follows them (not beside other accounts' budgets).
-            let charts = blocks.flatMap(\.charts)
-            let extraShown = charts.contains(where: \.showsExtra)
-            let code = (picked?.snapshot ?? s).extraUsage?.spend?.limit.currency ?? "USD"
-            let sections = extraShown ? view.sections(code: code, styles: charts.contains(where: \.followsExtraView), set: { key, value in
-                switch key {
-                case ExtraUsageView.placeKey: savedPlace = value
-                case ExtraUsageView.showsKey: savedShows = value
-                default: savedUnit = value
-                }
-            }) : []
-            let menu = !others.isEmpty || !sections.isEmpty
+            // The extra usage choices are in the settings (Bars and graphs in popup); the menu is only
+            // for picking an account.
+            let menu = !others.isEmpty
             // One switch for all charts when they offer the same ranges (not Pro/Max beside a budget).
             let row = menu ? Self.sharedRange(blocks.flatMap(\.charts)) : nil
             VStack(alignment: .leading, spacing: 12) {
@@ -71,12 +61,11 @@ struct HistoryChart: View {
                     HStack(spacing: 8) {
                         // Only what differs from the default (All, extra usage in a chart of its own, used, the
                         // chart's own unit): "View", "View: Left"; the menu spells the choices out.
-                        ViewMenu(label: ((pick == "all" ? [] : [Self.short(picked.map(Self.name) ?? myName)])
-                                         + (extraShown ? view.label(styles: sections.count > 1, code: code) : [])).joined(separator: " · "),
+                        ViewMenu(label: pick == "all" ? "" : Self.short(picked.map(Self.name) ?? myName),
                                  accounts: others.isEmpty ? [] : [("all", "All"), (me, "\(myName) (signed in)")]
                                      + others.map { ($0.id, "\(Self.name($0)) (last seen \(Self.seenDay.string(from: $0.lastSeen)))") },
                                  pick: Binding(get: { pick }, set: { shown = $0 }),
-                                 sections: sections,
+                                 sections: [],
                                  carry: others.filter { model.canCarryOver($0.id) }.map { ($0.id, Self.name($0)) },
                                  into: myName, carryOver: { model.carryOverAccount($0) })
                         Spacer(minLength: 4)
@@ -817,11 +806,19 @@ struct ChartProjection {
 /// so over an opaque box it all but vanishes. Hence fixed AppKit colours, flattened into one layer.
 private struct Tooltip: View {
     let lines: [String]
+    /// A line's colour (by its index in `lines`): a short stroke before it, as in the legend, so each
+    /// row names its line in the chart. Rows without one line up with those that have one.
+    var swatches: [Int: Color] = [:]
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(lines.enumerated()), id: \.offset) { i, s in
-                Text(s).font(.system(size: i == 0 ? 10 : 11, weight: i == 0 ? .regular : .semibold))
-                    .foregroundStyle(Color(nsColor: i == 0 ? .secondaryLabelColor : .labelColor))
+                HStack(spacing: 4) {
+                    if !swatches.isEmpty && i > 0 {
+                        Capsule().fill(swatches[i] ?? .clear).frame(width: 10, height: 3)
+                    }
+                    Text(s).font(.system(size: i == 0 ? 10 : 11, weight: i == 0 ? .regular : .semibold))
+                        .foregroundStyle(Color(nsColor: i == 0 ? .secondaryLabelColor : .labelColor))
+                }
             }
         }
         .monospacedDigit()
@@ -1925,6 +1922,17 @@ struct LimitsHistoryChart: View {
     let now: Date
     /// A model's own weekly limits ("seven_day_fable"): a line each, as far as there are colours (one today).
     var models: [String] = []
+    /// Settings → Bars and graphs → Fable (`ModelWeekShow`): When used draws a model's line only where
+    /// it was used in the period shown; Off never. Without a 7 d week, a model's week is the week line itself.
+    @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
+    private func shownModels(start: Date = .distantPast, end: Date = .distantFuture) -> [String] {
+        guard week != nil else { return models }
+        switch MenuBarImage.ModelWeekShow(saved: modelShow) {
+        case .always: return models
+        case .off: return []
+        case .used: return models.filter { k in history.series(k, from: start, to: end).contains { $0.percent > 0 } }
+        }
+    }
     /// The first of them, whose reset sets the week without a 7 d one (an Enterprise seat with Fable).
     var modelWeek: UsageWindow? = nil
     /// An account that isn't signed in, as when last seen: no projection.
@@ -2124,7 +2132,7 @@ struct LimitsHistoryChart: View {
             .chartYScale(domain: 0...100)
             .chartXAxis { dayAxis(period: day ? "hours" : month ? extra?.spend?.period ?? "monthly" : "weekly", start: start, end: end) }
             .chartYAxis { percentAxis() }
-            .chartPlotStyle { $0.padding(.trailing, hasExtra && !extraView.percent ? 62 : models.isEmpty && !hasExtra ? 34 : 56) }   // room for the end labels
+            .chartPlotStyle { $0.padding(.trailing, hasExtra && !extraView.percent ? 62 : shownModels().isEmpty && !hasExtra ? 34 : 56) }   // room for the end labels
             .modifier(HoverLayer(times: times, future: projection?.span, hovered: $hovered))
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)
@@ -2195,23 +2203,30 @@ struct LimitsHistoryChart: View {
     @ChartContentBuilder
     private func hoverMarks(at h: Date, series: [(Line, [ChartPoint])], hits: [LimitHit], domain: (start: Date, end: Date)) -> some ChartContent {
         let leftHalf = h < domain.start.addingTimeInterval(domain.end.timeIntervalSince(domain.start) / 2)
-        // Extra usage on two rows: its value, then the money used and left.
-        let rows: [String] = series.flatMap { l, pts -> [String] in
+        // Extra usage on two rows: its value, then the money used and left. Each line's first row
+        // gets its colour as a swatch.
+        let rowsAndInk: [(String, Color?)] = series.flatMap { l, pts -> [(String, Color?)] in
             guard let p = nearest(pts, to: h) else { return [] }
             if let b = l.budget {
                 let amount = currency(p.value / 100 * b.limit.amount, b.limit.currency, decimals: b.limit.exponent)
-                return ["\(l.short) \(Int(p.value.rounded()))% (\(amount) of \(currency(b.limit.amount, b.limit.currency)))"]
+                return [("\(l.short) \(Int(p.value.rounded()))% (\(amount) of \(currency(b.limit.amount, b.limit.currency)))", l.color)]
             }
-            return l.key == "extra_usage" ? [endText(l, p.value), extraAmount(p.value)] : ["\(l.short) \(Int(p.value.rounded()))%"]
+            return l.key == "extra_usage" ? [(endText(l, p.value), l.color), (extraAmount(p.value), nil)]
+                                          : [("\(l.short) \(Int(p.value.rounded()))%", l.color)]
         }
+        let rows = rowsAndInk.map(\.0)
+        let swatches = Dictionary(uniqueKeysWithValues: rowsAndInk.enumerated().compactMap { i, r in r.1.map { (i + 1, $0) } })
         RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
             .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
                         overflowResolution: .init(x: .disabled, y: .fit(to: .chart))) {
-                Tooltip(lines: [tooltipTime.string(from: h)] + rows + (Self.hit(hits, at: h).map(hitLines) ?? []))
+                Tooltip(lines: [tooltipTime.string(from: h)] + rows + (Self.hit(hits, at: h).map(hitLines) ?? []), swatches: swatches)
             }
         ForEach(series, id: \.0.key) { l, pts in
             if let p = nearest(pts, to: h) {
-                PointMark(x: .value("Time", p.t), y: .value("Used", p.value)).foregroundStyle(l.color).symbolSize(36)
+                // A ring in the window's colour around each point, so it stands out where lines cross.
+                PointMark(x: .value("Time", p.t), y: .value("Used", p.value))
+                    .symbol { Circle().fill(l.color).frame(width: 8, height: 8)
+                        .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5)) }
             }
         }
     }
@@ -2232,14 +2247,14 @@ struct LimitsHistoryChart: View {
         let extraLine = extra != nil
             // Shorter beside a model's line: four names don't fit in one legend row.
             // No amount in the name, as for 5h and 7d: its scale ($50 = 100%) is in the entry's hover.
-            ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage")
+            ? [Line(key: "extra_usage", name: !shownModels(start: start, end: end).isEmpty ? (left ? "Extra left" : "Extra usage")
                                                 : (left ? "Extra usage left" : "Extra usage") + " (month)",
                     short: left ? "Left" : "Extra", color: ChartInk.ink(scheme), brief: left ? "Extra left" : "Extra usage",
                     detail: "In % of its \(limitText) monthly limit" + (extraView.percent ? "" : ": \(limitText) = 100%"))] : []
         let lines = [
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor, brief: "Week"),
             Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor, brief: "Session"),
-        ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
+        ] + zip(shownModels(start: start, end: end), [ChartInk.series3(scheme)]).map { key, color in
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
             return Line(key: key, name: "\(model) (7 d)", short: model, color: color, brief: model)
         } + extraLine + others.flatMap { o -> [Line] in

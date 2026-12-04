@@ -47,5 +47,33 @@ check("Number off and When ahead off",
 check("Indicator Same follows the limits', its own doesn't",
       Look.style(saved: "same", main: .dots) == .dots && Look.style(saved: "bars", main: .dots) == .bars)
 
+// Extra usage item: When at risk shows it only while it's projected to run out, or has.
+func extraWindow(used: Int64, reset: TimeInterval) -> UsageWindow {
+    let spend = Spend(used: Money(minor: used, exponent: 2, currency: "USD"), limit: Money(minor: 5000, exponent: 2, currency: "USD"),
+                      limitReached: used >= 5000)
+    return UsageWindow(key: "extra_usage", percent: spend.percent, resetsAt: Date().addingTimeInterval(reset), spend: spend)
+}
+let calm = extraWindow(used: 300, reset: 20 * 86400)      // $3 of $50, 10 days into a 30-day month: on track
+let fast = extraWindow(used: 4000, reset: 20 * 86400)     // $40 by a third of the month: runs out
+let spent = extraWindow(used: 5000, reset: 20 * 86400)
+check("When at risk: hidden while on track", !MenuBarImage.ExtraShow.risk.shows(calm))
+check("When at risk: shown when projected to run out", MenuBarImage.ExtraShow.risk.shows(fast))
+check("When at risk: shown once used up", MenuBarImage.ExtraShow.risk.shows(spent))
+check("When used still shows from the first cent", MenuBarImage.ExtraShow.used.shows(calm))
+check("used up: the row says out", MenuBarImage.Row(spent, label: "$", now: Date()).out && !MenuBarImage.Row(fast, label: "$", now: Date()).out)
+
+// Fable (a model's own week) beside the 7 d week: When used hides it at 0%.
+let week7 = UsageWindow(key: "seven_day", percent: 40, resetsAt: Date().addingTimeInterval(86400))
+let fable0 = UsageWindow(key: "seven_day_fable", percent: 0, resetsAt: week7.resetsAt)
+let fable5 = UsageWindow(key: "seven_day_fable", percent: 5, resetsAt: week7.resetsAt)
+let withWeek = UsageSnapshot(source: .oauth, capturedAt: Date(), windows: [week7, fable0])
+let onlyFable = UsageSnapshot(source: .oauth, capturedAt: Date(), windows: [fable0])
+typealias Fable = MenuBarImage.ModelWeekShow
+check("Fable When used: hidden at 0%", !Fable.used.shows(fable0, in: withWeek))
+check("Fable When used: shown above 0%", Fable.used.shows(fable5, in: withWeek))
+check("Fable Off: hidden; Always: shown", !Fable.off.shows(fable5, in: withWeek) && Fable.always.shows(fable0, in: withWeek))
+check("without a 7 d week Fable is the week: always shown", Fable.off.shows(fable0, in: onlyFable))
+check("other windows always shown", Fable.off.shows(week7, in: withWeek))
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

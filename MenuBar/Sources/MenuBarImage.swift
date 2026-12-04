@@ -52,6 +52,8 @@ enum MenuBarImage {
         /// projections are what's left ("98% left", "$37 left", "→70% left"); the fill shows what's
         /// left, like a battery, and the colour still follows what's used.
         var countsDown = false
+        /// A $ limit used up: "out" in the number's place (in red, as at 100%).
+        var out = false
 
         /// One limit's row: everything its colour and text need. Shared by the menu bar and the
         /// popup's bars, so both always show the same colour. `asOf`: when saved numbers were
@@ -65,6 +67,7 @@ enum MenuBarImage {
             tooEarly = w.isTooEarlyToProject(now: now)
             duration = w.duration
             amount = w.spend?.used.wholeUnits
+            out = w.spend.map(ExtraShow.usedUp) ?? false
             projectedPercent = w.menuBarProjection(now: now, asOf: asOf)
             projectedAmount = w.spend == nil ? nil : w.menuBarProjection(now: now, asOf: asOf, amount: true)
             if left, let spend = w.spend {
@@ -139,17 +142,42 @@ enum MenuBarImage {
         init(saved: String) { self = BudgetAs(rawValue: saved) ?? .percent }
     }
 
-    /// Extra usage in the menu bar: Off, When used (from the first cent this month until the
-    /// monthly reset; it's $0 until a limit runs out) or Always.
-    enum ExtraShow: String, CaseIterable {
-        case off, used, always
-        static let key = "menuBarExtraShow", countsKey = "menuBarExtraCounts"
-        var name: String { self == .off ? "Off" : self == .used ? "When used" : "Always" }
-        init(saved: String) { self = ExtraShow(rawValue: saved) ?? .used }
-        func shows(_ w: UsageWindow?) -> Bool {
-            guard let w else { return false }
-            return self == .always || (self == .used && (w.spend?.used.minor ?? 0) > 0)
+    /// Settings → Bars and graphs → Fable (a model's own weekly limit): its bar in the popup and its
+    /// line in the 5h/7d chart, Always, When used (above 0%; the line: used in the period shown) or Off.
+    /// Without a 7 d week, a model's week is the week itself, so it always shows.
+    enum ModelWeekShow: String, CaseIterable {
+        case always, used, off
+        static let key = "modelWeeksShow"
+        var name: String { self == .always ? "Always" : self == .used ? "When used" : "Off" }
+        init(saved: String) { self = ModelWeekShow(rawValue: saved) ?? .used }
+        /// Whether `w` gets its popup bar; every window but a model's week always does.
+        func shows(_ w: UsageWindow, in s: UsageSnapshot) -> Bool {
+            guard w.key.hasPrefix("seven_day_"), s.window("seven_day") != nil else { return true }
+            return self == .always || (self == .used && w.percent > 0)
         }
+    }
+
+    /// Extra usage in the menu bar: Off, When at risk (projected to run out before the monthly
+    /// reset, or run out), When used (from the first cent this month until the monthly reset; it's
+    /// $0 until a limit runs out) or Always.
+    enum ExtraShow: String, CaseIterable {
+        case off, risk, used, always
+        static let key = "menuBarExtraShow", countsKey = "menuBarExtraCounts"
+        var name: String {
+            switch self { case .off: "Off"; case .risk: "When at risk"; case .used: "When used"; case .always: "Always" }
+        }
+        init(saved: String) { self = ExtraShow(rawValue: saved) ?? .used }
+        func shows(_ w: UsageWindow?, now: Date = Date()) -> Bool {
+            guard let w else { return false }
+            switch self {
+            case .off: return false
+            case .always: return true
+            case .used: return (w.spend?.used.minor ?? 0) > 0
+            case .risk: return w.spend.map(Self.usedUp) == true || w.projectedLimitAt(now: now) != nil
+            }
+        }
+        /// Its monthly limit reached: the item says "out".
+        static func usedUp(_ s: Spend) -> Bool { s.limitReached || s.remaining.minor <= 0 }
         /// Before 0.2 it was on or off (`menuBarShowExtra`): on becomes Always, a chosen Off stays
         /// Off, and never set gets When used.
         static func migrate(_ d: UserDefaults) {
@@ -335,7 +363,9 @@ enum MenuBarImage {
     private static func cells(_ row: Row, _ o: Options, label: Bool) -> [String] {
         var ahead = ""
         let minutes = (row.duration ?? 0) <= 5 * 3600     // minutes only for the 5 h session
-        if o.ahead, o.aheadAs != .points, let wait = row.resetsInWhenFull {
+        if row.out {
+            // Used up: "out" says it all; nothing is ahead of anything any more.
+        } else if o.ahead, o.aheadAs != .points, let wait = row.resetsInWhenFull {
             // At 100% there's no time left to count down: how long until it resets instead. The
             // reset time is known, so the session gets hours and minutes ("1h 10m"), not a rounded hour.
             ahead = (minutes ? hoursMinutes(wait) : span(wait)) + " to reset"
@@ -346,7 +376,7 @@ enum MenuBarImage {
             case .early: ahead = row.runsOutEarly.map { span($0, minutes: minutes) + " early" } ?? ""
             }
         }
-        let number = showsAmount(row, o) ? row.amount! : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : "")
+        let number = row.out ? "out" : showsAmount(row, o) ? row.amount! : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : "")
         let labelCell = label && showsLabel(row, o) ? row.label : ""
         let projected = projection(row, o)
         // Number off: the projection in the number's own column, and the plain number until there

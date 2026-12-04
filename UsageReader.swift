@@ -97,6 +97,22 @@ public struct Spend: Equatable {
     public var percent: Double { limit.minor > 0 ? Double(used.minor) / Double(limit.minor) * 100 : 0 }
 }
 
+/// Pro/Max extra usage's projection: it's only spent while the 5 h session or the week is at 100%,
+/// so it's projected from the hours those limits are expected to spend there before its reset,
+/// at what an hour at 100% has cost so far. `endPercent` nil: no hour at 100% with extra usage
+/// spent is recorded yet, so there's nothing to project from.
+public struct ExtraForecast: Equatable {
+    /// Where it lands at its reset, in % of its limit.
+    public var endPercent: Double?
+    /// When it runs out at that rate, if before its reset.
+    public var runsOutAt: Date?
+    /// What an hour at 100% cost so far (minor units), and the hours at 100% expected from now.
+    public var perHour: Double?
+    public var hoursAhead: Double
+    /// The share of time a limit was at 100% over the last four weeks: the weeks after this one.
+    public var fullShare: Double
+}
+
 public struct UsageWindow: Equatable {
     public let key: String          // e.g. "five_hour", "seven_day", "seven_day_opus", "extra_usage"
     public let percent: Double      // 0...100
@@ -114,6 +130,9 @@ public struct UsageWindow: Equatable {
     /// How many periods back `priorPace` comes from: 1 is the last one; more when the history
     /// didn't cover enough of it and an earlier period stood in.
     public var priorPeriodsBack = 1
+    /// Pro/Max extra usage: its projection from the hours the 5h and weekly limits are expected to
+    /// spend at 100% (`UsageSnapshot.withExtraForecast`), instead of an even pace over the month.
+    public var forecast: ExtraForecast? = nil
 
     /// Window length, inferred from the key ("five_hour" → 5h, "seven_day*" → 7d,
     /// "extra_usage" → the budget period, by default the calendar month that ends at `resetsAt`).
@@ -154,6 +173,7 @@ public struct UsageWindow: Equatable {
     /// usage is already ahead of an even pace for the whole first 15%: no longer noise, so it
     /// projects (and alerts) from then on, e.g. 58% twenty minutes into a session.
     public func isTooEarlyToProject(now: Date = Date()) -> Bool {
+        if let forecast { return forecast.endPercent == nil }
         guard let e = elapsed(now: now) else { return false }
         return e.elapsed < e.length * Self.rampShare && priorPace == nil && !usedPastRamp
     }
@@ -163,7 +183,7 @@ public struct UsageWindow: Equatable {
 
     /// In the first 15%, leaning on the previous period's pace.
     public func projectsFromPriorPace(now: Date = Date()) -> Bool {
-        guard let e = elapsed(now: now) else { return false }
+        guard forecast == nil, let e = elapsed(now: now) else { return false }
         return e.elapsed < e.length * Self.rampShare && priorPace != nil
     }
 
@@ -185,6 +205,7 @@ public struct UsageWindow: Equatable {
     public func projectedLimitAt(now: Date = Date()) -> Date? {
         guard let reset = resetsAt else { return nil }
         if percent >= 100 { return now }
+        if let forecast { return forecast.runsOutAt }
         guard percent > 0 || projectsFromPriorPace(now: now),
               let pace = projectionPace(now: now), pace > 0 else { return nil }
         let hit = now.addingTimeInterval((100 - percent) / pace)
@@ -193,6 +214,7 @@ public struct UsageWindow: Equatable {
 
     /// Where usage lands at reset at the projection pace (can exceed 100).
     public func projectedPercentAtReset(now: Date = Date()) -> Double? {
+        if let forecast { return forecast.endPercent }
         guard let e = elapsed(now: now), e.elapsed > 0 || priorPace != nil,
               let pace = projectionPace(now: now) else { return nil }
         return percent + pace * max(e.reset.timeIntervalSince(now), 0)
@@ -291,6 +313,9 @@ public struct UsageWindow: Equatable {
                 return "Runs out around \(HumanTime.clock(hit, calendar.timeZone)), \(early) before the reset at \(HumanTime.clock(reset, calendar.timeZone))"
             }
             return "Runs out \(HumanTime.moment(hit, now: now, calendar: calendar)), \(early) before \(HumanTime.dayName(reset, now: now, calendar: calendar, possessive: true)) reset"
+        }
+        if let forecast, forecast.endPercent == nil {
+            return "Spent only while a 5h or weekly limit is full: projects once that has happened"
         }
         if percent > 0, isTooEarlyToProject(now: at) { return "Too early to project" }
         if let end = projectedPercentAtReset(now: at), percent > 0 || fromPrior {
@@ -459,6 +484,9 @@ public struct UsageSnapshot {
     /// isn't null: null so far, so their unit isn't known. Types only, never the amounts (the app
     /// logs this line once, to learn the format).
     public var sessionDollarFields: String? = nil
+    /// Whether extra usage is turned on (`spend.enabled`, else `extra_usage.is_enabled`); nil when
+    /// the response doesn't say (status line, older saved numbers).
+    public var extraEnabled: Bool? = nil
 
     public func window(_ key: String) -> UsageWindow? { windows.first { $0.key == key } }
 }
@@ -635,7 +663,7 @@ public final class UsageReader {
         windows[i] = windows[i].withReset(reset, assumed: false, period: seen.spend?.period)
         return UsageSnapshot(source: snap.source, capturedAt: snap.capturedAt, windows: windows,
                              serverPace: snap.serverPace, serverIndicator: snap.serverIndicator,
-                             severity: snap.severity)
+                             severity: snap.severity, extraEnabled: snap.extraEnabled)
     }
 
     /// Raw response body (usage data only; contains no credentials).
@@ -701,6 +729,8 @@ public final class UsageReader {
         var snap = UsageSnapshot(source: .oauth, capturedAt: now, windows: windows.sorted { $0.key < $1.key })
         if let sev = (root["spend"] as? [String: Any])?["severity"] as? String { snap.severity["extra_usage"] = sev }
         snap.sessionDollarFields = Self.sessionDollarFields(root)
+        snap.extraEnabled = ((root["spend"] as? [String: Any])?["enabled"] as? Bool)
+            ?? ((root["extra_usage"] as? [String: Any])?["is_enabled"] as? Bool)
         snap.serverPace = root["pace"].flatMap { $0 is NSNull ? nil : $0 }
         snap.serverIndicator = root["indicator"].flatMap { $0 is NSNull ? nil : $0 }
         // "weekly_opus" → "seven_day_opus", and so on for any model's weekly limit.
@@ -832,8 +862,8 @@ public enum LastUsage {
     /// Exactly the fields `parseOAuth` reads, so nothing else from the response (balances,
     /// billing settings) ends up on disk.
     private static let windowFields: Set<String> = ["utilization", "resets_at", "spend_limit_reached", "is_enabled",
-                                                    "used_credits", "monthly_limit", "currency", "decimal_places"]
-    private static let spendFields: Set<String> = ["used", "limit", "severity"]
+                                                    "used_credits", "monthly_limit", "currency", "decimal_places", "is_enabled"]
+    private static let spendFields: Set<String> = ["used", "limit", "severity", "enabled"]
     /// `scope` and `percent`: a model's weekly limit sent only as a row (Fable) is read from them.
     private static let limitFields: Set<String> = ["kind", "is_active", "group", "resets_at", "severity", "scope", "percent"]
 
@@ -869,7 +899,7 @@ public enum LastUsage {
         guard !current.isEmpty else { return nil }
         return UsageSnapshot(source: snap.source, capturedAt: snap.capturedAt, windows: current,
                              serverPace: snap.serverPace, serverIndicator: snap.serverIndicator,
-                             severity: snap.severity)
+                             severity: snap.severity, extraEnabled: snap.extraEnabled)
     }
 }
 

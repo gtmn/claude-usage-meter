@@ -78,6 +78,53 @@ options that were ruled out, so they aren't tried again.
   monthly limit (`$37 left`, `→$10 left`), like the chart's Left but its own setting (the menu bar's
   settings are in the settings, the chart's in its View menu). The fill shows what's left, like a
   battery; the colour still follows what's used, as for every limit, so a nearly empty bar is red.
+- **Extra usage projected from the hours at 100%** (2026-12-04). An even pace over the month made a
+  burst look like a steady rate: a sum spent on two days with the week full projected to several times
+  that for the month, and the early-burst rule (more than 15% used in the first 15%) made it worse. Extra usage
+  only grows while a limit is at 100%, so it's projected from that: what an hour at 100% cost (its
+  rises at a full limit over the hours at 100% since it was first recorded, last 4 weeks) times the
+  hours at 100% ahead (the session or the week from its projected run-out to its reset, then after the
+  week's reset the share of time a limit was at 100% in the last 4 weeks). A share of time rather than
+  full weeks, because weeks don't always last 7 days (a free reset, a plan change). Hours count as
+  recorded (a point's span is at most 30 minutes), in the rate and the share alike, so a Mac that was
+  asleep counts the same in both. Nothing spent at 100% yet: no projection, and the outlook says why.
+  Open: whether an hour over the session costs the same as one over the week; one rate for both.
+- **Settings named by where they act; chart choices in the settings, not the View menu** (2026-12-04).
+  The groups are Usage in menu bar, Extra usage in menu bar and Bars and graphs in popup ("item"
+  didn't say where). Extra usage's chart choices (Own chart or In limits, Used or Left, % or $) moved
+  from the View menu into Bars and graphs in popup, next to Fable and Time used: they're lasting
+  settings like those, and two places for chart settings was one too many. The View menu is left for
+  picking an account (a choice of what to look at, shown only with several accounts). The settings sit
+  right under the charts, so a change still shows at once.
+- **The chart hover names each line by its colour** (2026-12-04). Its rows ("7d 20%", "Fable 12%")
+  were plain white: which line each meant was a guess. Each row now starts with a short stroke in its
+  line's colour, as in the legend, and the hovered points get a ring in the background colour, so they
+  stand out where lines cross.
+- **Extra usage item: When at risk, and "out"** (2026-12-04). A fourth Show choice for those who want the
+  `$` item only as a warning: while it's projected to run out before the monthly reset, or once it has.
+  When used stays the default (see below). Used up, the number reads `out` in red (any Show choice, and
+  a $ budget too): `100%` or `$50` doesn't say that work has stopped. No `+N` beside it: nothing is
+  ahead of anything any more.
+- **A Bars and graphs group in the settings** (2026-12-04). Settings for the popup's bars and charts
+  sit together under the menu bar ones: Fable and Time used under each bar, which was among the app's
+  checkboxes at the bottom. The extra usage chart choices stay in the View menu, so nothing is set in
+  two places. Fable: Always, When used (the default) or Off, for its bar and its line together: an
+  unused Fable week is a 0% bar and a flat line that only take room. The line follows the period shown,
+  so an earlier week where Fable was used still has it.
+- **Settings groups fold on their own, and scroll when too tall** (2026-12-04). With three groups the
+  settings filled most of a laptop screen. All open by default, each folds by hand (remembered; a
+  folded one sums itself up on its heading line), and when the whole popup would be taller than the
+  screen the settings scroll, at least 160 pt of them showing. Tried first: one group open at a time
+  (it hid settings that would have fitted) and folding groups by themselves when too tall (more code,
+  and groups closing on their own surprise). A Settings window (⌘,) was ruled out: a menu bar app's
+  window can open behind others, and the settings would leave the popup, where each change shows at
+  once in the bars and charts above.
+- **A full limit says whether extra usage carries on** (2026-12-04). At 100% the limit alone read as
+  "blocked" while extra usage was paying for the work. The response says nothing like "in use now",
+  so it's read from the history: in use once its amount rose since the limit filled (the start of the
+  latest run of full points). Whether it's turned on comes from `spend.enabled`, else
+  `extra_usage.is_enabled`, and is saved with the last numbers; `balance` still isn't. The popup only,
+  not the CLI: `claude-usage` is built without the history (here and in the tap's formula).
 - **The extra usage item has its own settings** (2026-12-02). It's its own item with its own `$`, but it
   took the limits' Indicator, Number and Projection: Number Off for 5h/7d also hid its amount, and its
   "Extra as" saved into the budget's Number (`menuBarBudgetAs`). Now an Extra usage item group:

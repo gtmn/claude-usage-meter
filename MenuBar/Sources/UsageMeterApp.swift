@@ -63,7 +63,7 @@ enum PreviewRenderer {
             // `seen`: as if the app had watched the budget reset at the start of this month.
             let monthStart = Spend.utc.date(from: Spend.utc.dateComponents([.year, .month], from: Date()))!
             snap = (CommandLine.arguments.contains("seen") ? r.confirmingAssumedReset(seen: monthStart) : r)
-                .withPriorPace(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind))   // as the app does, for early projections
+                .withPriorPace(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind)).withExtraForecast(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind))   // as the app does, for early projections
         } else {
             snap = enterprise ? .sampleEnterprise
                 : (CommandLine.arguments.contains("extra") ? UsageSnapshot.sampleWithExtra : UsageSnapshot.sample).withFableIf(CommandLine.arguments.contains("fable"))
@@ -157,6 +157,11 @@ enum PreviewRenderer {
             UsagePanel.settingsShownKey: a.contains("panel") || a.contains("scene"),   // the whole popup shows its settings open
             Updater.enabledKey: a.contains("update"),
             WindowRow.timeUsedKey: a.contains("timeused"),
+            MenuBarImage.ModelWeekShow.key: previewArg("fableshow=", a) ?? "used",
+            UsagePanel.closedSectionsKey: previewArg("closed=", a) ?? "",
+            ExtraUsageView.placeKey: previewArg("charts=", a) ?? "separate",
+            ExtraUsageView.showsKey: previewArg("shows=", a) ?? "used",
+            ExtraUsageView.unitKey: previewArg("unit=", a) ?? "auto",
             Key.limits: a.contains("only5h") ? "session" : a.contains("only7d") ? "week" : "both",
             // `beside`: Projection on; `projected`: on, with Number off (the projection in its place).
             Key.projection: a.contains("projected") || a.contains("beside") ? "on" : "off",
