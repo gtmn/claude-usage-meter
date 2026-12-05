@@ -205,7 +205,7 @@ the app remembers when you close them). They sit under the graph: **Usage in men
 **Extra usage** (with extra usage turned on), **Bars and graphs in popup**, then **Quit** (⌘Q also quits while the popup is open). The app's own switches
 (**Check for updates daily**, **Check for updates now**, **Notify when signed out**, **Open at login**) are in
 the **⋯** menu next to the gear.
-Hover over a control to see what it does. When the popup would be taller than the screen, the settings
+Hover over a control to see what it does. With Keyboard navigation on (System Settings → Keyboard), no control has focus when the popup opens; Tab moves through them from there. When the popup would be taller than the screen, the settings
 scroll inside it.
 
 Each menu bar item gets one row: the item as it looks now, drawn with your numbers, its **look**
@@ -232,7 +232,7 @@ and the pace tick as they are. The switches:
 **Extra usage** (Pro/Max with extra usage turned on): a `$` item beside the limits, with its own settings.
 Colours and Labels are the limits' item's, so the two still read as one. Its looks: Number, Used · left,
 Left · used (these two set Counts too, which decides what comes first), Fraction (`$12` over `$50`,
-what's spent over its limit), Ring, With projection, When at risk and Off. With two values both are
+what's spent over its limit, right-aligned like the 5h/7d numbers), Ring, With projection, When at risk and Off. With two values both are
 labelled (`$12 used` / `$38 left`); its own **Labels** (Words or Off, apart from the 5h/7d item's)
 drops the words and the `$`. Its projection is always what's spent by the reset (`→$45`), or when it
 runs out (`out 16 Dec`). Under its row **Unit** (Used or Left) and **Unit**
@@ -266,10 +266,10 @@ projection`). Further:
 - **Extra usage** (with extra usage turned on): its own chart or a line in the 5h/7d one, see
   [above](#what-it-shows).
 
-- **Fable** (with a model's own weekly limit beside the 7 d week): its bar above the charts and its
-  line in the 5h/7d chart. **When used** (the default) shows them only once it's above 0% this week
-  (the line: where it was used in the day or week shown), **Always** also at 0%, **Off** never. On an
-  account without a 7 d week, a model's week is the week itself, so the setting isn't offered.
+- **Fable** (with a model's own weekly limit): its bar above the charts and its line in the 5h/7d
+  chart. **When used** (the default) shows them only once it's above 0% this week (the line: where it
+  was used in the day or week shown), **Always** also at 0%, **Off** never. Also on an account without
+  a 7 d week (a session and Fable): the chart's week still runs from Fable's reset to its next.
 - **Time used under each bar**: how much of each limit's window has gone by (`· 62% of time`).
 
 With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'

@@ -62,18 +62,15 @@ check("When at risk: shown once used up", MenuBarImage.ExtraShow.risk.shows(spen
 check("When used still shows from the first cent", MenuBarImage.ExtraShow.used.shows(calm))
 check("used up: the row says out", MenuBarImage.Row(spent, label: "$", now: Date()).out && !MenuBarImage.Row(fast, label: "$", now: Date()).out)
 
-// Fable (a model's own week) beside the 7 d week: When used hides it at 0%.
+// Fable (a model's own week), beside the 7 d week or without one: When used hides it at 0%.
 let week7 = UsageWindow(key: "seven_day", percent: 40, resetsAt: Date().addingTimeInterval(86400))
 let fable0 = UsageWindow(key: "seven_day_fable", percent: 0, resetsAt: week7.resetsAt)
 let fable5 = UsageWindow(key: "seven_day_fable", percent: 5, resetsAt: week7.resetsAt)
-let withWeek = UsageSnapshot(source: .oauth, capturedAt: Date(), windows: [week7, fable0])
-let onlyFable = UsageSnapshot(source: .oauth, capturedAt: Date(), windows: [fable0])
 typealias Fable = MenuBarImage.ModelWeekShow
-check("Fable When used: hidden at 0%", !Fable.used.shows(fable0, in: withWeek))
-check("Fable When used: shown above 0%", Fable.used.shows(fable5, in: withWeek))
-check("Fable Off: hidden; Always: shown", !Fable.off.shows(fable5, in: withWeek) && Fable.always.shows(fable0, in: withWeek))
-check("without a 7 d week Fable is the week: always shown", Fable.off.shows(fable0, in: onlyFable))
-check("other windows always shown", Fable.off.shows(week7, in: withWeek))
+check("Fable When used: hidden at 0%", !Fable.used.shows(fable0))
+check("Fable When used: shown above 0%", Fable.used.shows(fable5))
+check("Fable Off: hidden; Always: shown", !Fable.off.shows(fable5) && Fable.always.shows(fable0))
+check("other windows always shown", Fable.off.shows(week7))
 
 // Extra item's Also show: Off, the other count, or the projection (both draw in the projection's place).
 check("Also show: other kept, projection values as before", Look.also(saved: "other") == "other" && Look.also(saved: "on") == "on" && Look.also(saved: "") == "off")
@@ -112,6 +109,10 @@ check("migrate: chart counts and unit follow the menu bar", shared.string(forKey
 shared.set("percent", forKey: Look.numberKey); EP.migrate(shared)
 check("migrate: only once", shared.string(forKey: "extraUsageUnit") == "money")
 shared.removePersistentDomain(forName: "local.usagemeter.tests.shared")
+
+// Stacked amounts: a pair left-aligned (the $ signs line up), a fraction right-aligned.
+check("a used/left pair is left-aligned", MenuBarImage.stackedMoney([["$", "$12 used", "", ""], ["", "$37 left", "", ""]]))
+check("a fraction is right-aligned", !MenuBarImage.stackedMoney([["$", "$12 used", "", ""], ["", MenuBarImage.overLine + "$50 limit", "", ""]]))
 
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

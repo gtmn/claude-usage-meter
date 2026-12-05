@@ -1932,10 +1932,9 @@ struct LimitsHistoryChart: View {
     /// A model's own weekly limits ("seven_day_fable"): a line each, as far as there are colours (one today).
     var models: [String] = []
     /// Settings → Bars and graphs → Fable (`ModelWeekShow`): When used draws a model's line only where
-    /// it was used in the period shown; Off never. Without a 7 d week, a model's week is the week line itself.
+    /// it was used in the period shown; Off never. Without a 7 d week too: its reset still sets the week (`clock`).
     @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
     private func shownModels(start: Date = .distantPast, end: Date = .distantFuture) -> [String] {
-        guard week != nil else { return models }
         switch MenuBarImage.ModelWeekShow(saved: modelShow) {
         case .always: return models
         case .off: return []

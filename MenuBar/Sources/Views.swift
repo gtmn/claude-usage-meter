@@ -151,16 +151,15 @@ struct MenuBarSettings: View {
         return parts.joined(separator: " · ")
     }
 
-    /// "Fable": the first model's own week, when there's a 7 d week beside it.
+    /// "Fable": the first model's own week, when the plan has one.
     private func modelWeekName(_ s: UsageSnapshot?) -> String? {
-        guard let s, s.window("seven_day") != nil,
-              let key = s.windows.map(\.key).filter({ $0.hasPrefix("seven_day_") }).sorted().first else { return nil }
+        guard let s, let key = s.windows.map(\.key).filter({ $0.hasPrefix("seven_day_") }).sorted().first else { return nil }
         return key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
     }
 
     /// Settings → Bars and graphs: what the popup's bars and charts show.
     @ViewBuilder private func graphs(_ snapshot: UsageSnapshot?) -> some View {
-        // A model's own week (Fable): its bar and its line, beside the 7 d week; without a 7 d week it is the week.
+        // A model's own week (Fable): its bar and its line, with or without a 7 d week beside it.
         if let name = modelWeekName(snapshot) {
             row(name, help: "\(name)'s own weekly limit: its bar above the charts and its line in the 5h/7d chart. "
                 + "When used: only once it's above 0% this week (the line: where it was used in the period shown). Off: neither.") {
@@ -558,6 +557,29 @@ struct MenuBarSettings: View {
 
 // MARK: Popover panel
 
+/// No control has focus when the popup opens. With Keyboard navigation on (System Settings), AppKit
+/// gives the first checkbox or button focus, or the one clicked last time, and draws its focus ring
+/// at once. Tab still moves through the controls from there.
+private struct FocusReset: NSViewRepresentable {
+    final class Watcher: NSView {
+        private var token: NSObjectProtocol?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            token.map(NotificationCenter.default.removeObserver)
+            token = nil
+            guard let window else { return }
+            token = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak window] _ in
+                // After AppKit has picked its first responder for this opening.
+                DispatchQueue.main.async { window?.makeFirstResponder(nil) }
+            }
+            DispatchQueue.main.async { [weak window] in window?.makeFirstResponder(nil) }
+        }
+        deinit { token.map(NotificationCenter.default.removeObserver) }
+    }
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ nsView: Watcher, context: Context) {}
+}
+
 struct UsagePanel: View {
     static let width: CGFloat = 356
     static let padding: CGFloat = 12
@@ -632,6 +654,7 @@ struct UsagePanel: View {
         }
         // ⌘Q quits while the popup is open, also with the settings (and their Quit button) closed.
         .background { Button("") { NSApp.terminate(nil) }.keyboardShortcut("q").hidden() }
+        .background(FocusReset())
         .padding(Self.padding)
         .frame(width: Self.width)
         .background(GeometryReader { g in Color.clear.preference(key: PanelHeightKey.self, value: g.size.height) })
@@ -711,7 +734,7 @@ struct UsageRows: View {
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
                     VStack(alignment: .leading, spacing: 10) {
                         let windows = model.orderedWindows.filter { w in
-                            model.snapshot.map { MenuBarImage.ModelWeekShow(saved: modelShow).shows(w, in: $0) } ?? true
+                            MenuBarImage.ModelWeekShow(saved: modelShow).shows(w)
                         }
                         ForEach(Array(windows.enumerated()), id: \.element.id) { i, w in
                             WindowRow(window: w,

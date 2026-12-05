@@ -96,7 +96,8 @@ options that were ruled out, so they aren't tried again.
   spent and left needed learning, and Harvey balls filled to each share read the wrong way round once
   more is spent than left. A fraction says both at once: spent over the limit, `$12` over `$50` with a
   hairline (Also show: Limit, the Fraction look; in % the share alone, since 24% over 100% says
-  nothing). The extra item has its own Labels (Words or Off): it followed the 5h/7d item's, so a look
+  nothing), right-aligned like the 5h/7d numbers (2026-12-05). Pairs such as `$12 used` / `$37 left` stay
+  left-aligned, so the `$` signs line up. The extra item has its own Labels (Words or Off): it followed the 5h/7d item's, so a look
   without labels there took its words too. Its projection is always what's spent by the reset, or
   when it runs out ("out 16 Dec"): with Counts Left it read "→$5 left" under "$35 left", which looked
   like a contradiction.
@@ -161,6 +162,13 @@ options that were ruled out, so they aren't tried again.
   two places. Fable: Always, When used (the default) or Off, for its bar and its line together: an
   unused Fable week is a 0% bar and a flat line that only take room. The line follows the period shown,
   so an earlier week where Fable was used still has it.
+- **The Fable setting also without a 7 d week** (2026-12-05). It was left out there, as if Fable were
+  the week itself; but on a seat with a session and Fable, an unused Fable week is the same 0% bar and
+  flat line. Its reset still sets the chart's week (Week, Long view) when it's hidden.
+- **No focus when the popup opens** (2026-12-05). With Keyboard navigation on, AppKit gave the first
+  checkbox or button focus, or the last one clicked, and drew its ring each time the popup opened. The
+  popup clears the first responder when it becomes key; Tab still works from there. Turning focus rings
+  off altogether (`focusEffectDisabled`) was ruled out: keyboard users would lose them.
 - **Settings groups fold on their own, and scroll when too tall** (2026-12-04). With three groups the
   settings filled most of a laptop screen. All open by default, each folds by hand (remembered; a
   folded one sums itself up on its heading line), and when the whole popup would be taller than the

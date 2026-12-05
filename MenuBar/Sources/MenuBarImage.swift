@@ -253,15 +253,15 @@ enum MenuBarImage {
 
     /// Settings → Bars and graphs → Fable (a model's own weekly limit): its bar in the popup and its
     /// line in the 5h/7d chart, Always, When used (above 0%; the line: used in the period shown) or Off.
-    /// Without a 7 d week, a model's week is the week itself, so it always shows.
+    /// Also without a 7 d week (a session and Fable): its reset still sets the chart's week there.
     enum ModelWeekShow: String, CaseIterable {
         case always, used, off
         static let key = "modelWeeksShow"
         var name: String { self == .always ? "Always" : self == .used ? "When used" : "Off" }
         init(saved: String) { self = ModelWeekShow(rawValue: saved) ?? .used }
         /// Whether `w` gets its popup bar; every window but a model's week always does.
-        func shows(_ w: UsageWindow, in s: UsageSnapshot) -> Bool {
-            guard w.key.hasPrefix("seven_day_"), s.window("seven_day") != nil else { return true }
+        func shows(_ w: UsageWindow) -> Bool {
+            guard w.key.hasPrefix("seven_day_") else { return true }
             return self == .always || (self == .used && w.percent > 0)
         }
     }
@@ -514,10 +514,11 @@ enum MenuBarImage {
         return s
     }
 
-    /// Two amounts stacked in the number's column ("$14 used" over "$35 left", "$12" over "$50"):
-    /// aligned on the left, so the "$" signs line up, not the ends of the words.
+    /// Two amounts stacked in the number's column ("$14 used" over "$35 left"): aligned on the left,
+    /// so the "$" signs line up, not the ends of the words. A fraction ("$12" over "$50", the limit
+    /// under its hairline) is right-aligned instead, like the % column of the 5h/7d item.
     static func stackedMoney(_ rows: [[String]]) -> Bool {
-        rows.count == 2 && rows[1].first == "" && rows.allSatisfy { r in
+        rows.count == 2 && rows[1].first == "" && !rows[1][1].hasPrefix(overLine) && rows.allSatisfy { r in
             r.count > 1 && (r[1].contains("$") || r[1].hasSuffix(" used") || r[1].hasSuffix(" left") || r[1].hasSuffix(" limit"))
         }
     }
