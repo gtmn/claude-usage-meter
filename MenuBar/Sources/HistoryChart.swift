@@ -760,6 +760,14 @@ struct ChartProjection {
     /// The stretch the hover follows the pointer along.
     var span: (from: Date, to: Date) { (now, end) }
 
+    /// Cut off at `limit` (the chart's edge), labelled with its value there: the week's projection in
+    /// a day view would otherwise be drawn days past the chart.
+    func clipped(to limit: Date) -> ChartProjection {
+        guard limit < end else { return self }
+        let v = value(at: limit)
+        return ChartProjection(now: now, from: from, end: limit, to: v, endLabel: "≈ \(Int((v / 5).rounded() * 5))%", hoverText: hoverText)
+    }
+
     /// The value on the dashed line at `t`.
     func value(at t: Date) -> Double {
         let length = end.timeIntervalSince(now)
@@ -770,11 +778,12 @@ struct ChartProjection {
     /// The dashed line and the label above its end (right-aligned near the chart's right edge,
     /// so it stays inside; at the top of the chart it sits in the extra top padding).
     @ChartContentBuilder
-    func marks(color: Color, domain: (start: Date, end: Date)) -> some ChartContent {
+    /// `id`: the dashed line's own series, so two projections in one chart stay two lines.
+    func marks(color: Color, domain: (start: Date, end: Date), id: String = "projection") -> some ChartContent {
         let nearRightEdge = domain.start.addingTimeInterval(domain.end.timeIntervalSince(domain.start) * 0.79) < end
-        LineMark(x: .value("Time", now), y: .value("Value", from), series: .value("Run", "projection"))
+        LineMark(x: .value("Time", now), y: .value("Value", from), series: .value("Run", id))
             .foregroundStyle(color.opacity(0.7)).lineStyle(ChartInk.dashed)
-        LineMark(x: .value("Time", end), y: .value("Value", to), series: .value("Run", "projection"))
+        LineMark(x: .value("Time", end), y: .value("Value", to), series: .value("Run", id))
             .foregroundStyle(color.opacity(0.7)).lineStyle(ChartInk.dashed)
         PointMark(x: .value("Time", end), y: .value("Value", to))
             .foregroundStyle(color.opacity(0.7)).symbolSize(16)
@@ -2056,11 +2065,15 @@ struct LimitsHistoryChart: View {
     private func lines(_ mode: String, back: Int, start: Date, end: Date) -> some View {
         let day = mode == "day", month = mode == "month"
         let seriesEnd = back == 0 ? now : end
-        // Month: extra usage's own projection (counted up; Left has none, its line runs the other way).
-        let projection = back > 0 || frozen ? nil
-            : day ? session.flatMap { Self.sessionProjection($0, now: now, dayEnd: end) }
-            : month ? (extraView.left ? nil : extra.flatMap { x in x.resetsAt.flatMap { Self.projection(x, reset: $0, now: now, short: "Extra") } })
-            : weekReset.flatMap { r in week.flatMap { Self.projection($0, reset: r, now: now) } }
+        // Projections: the view's own one (Day the session's, Week the week's, Month extra usage's;
+        // Left has none, its line runs the other way), which the hover follows, and the others beside
+        // it: the week's in Day and Month, the session's in Week.
+        let live = !(back > 0 || frozen)
+        let weekProjection: ChartProjection? = live ? weekReset.flatMap { r in week.flatMap { Self.projection($0, reset: r, now: now) } } : nil
+        let sessionProjection: ChartProjection? = live ? session.flatMap { Self.sessionProjection($0, now: now, dayEnd: end) } : nil
+        let extraProjection: ChartProjection? = live && month && !extraView.left
+            ? extra.flatMap { x in x.resetsAt.flatMap { Self.projection(x, reset: $0, now: now, short: "Extra") } } : nil
+        let projection = (day ? sessionProjection : month ? (extraProjection ?? weekProjection) : weekProjection)?.clipped(to: end)
         // Day: where each session reset (a dashed line), and the current session's start.
         let resets = day ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
@@ -2069,8 +2082,19 @@ struct LimitsHistoryChart: View {
         // Times the 5 h session hit its limit (only when the plan has a 5 h limit).
         let hits = series.contains { $0.0.key == "five_hour" } ? history.limitHits(from: start, to: seriesEnd) : []
         let times = Array(Set(series.flatMap { $0.1.map(\.t) })).sorted()
-        let active = activeHover(hovered, preview: previewHover, times: times, future: projection?.span)
-        let projectionColor = day ? sessionColor : month ? ChartInk.ink(scheme) : weekColor
+        let projectionColor = day ? sessionColor : month && extraProjection != nil ? ChartInk.ink(scheme) : weekColor
+        let besides: [(ChartProjection, Color)] = day ? weekProjection.map { [($0.clipped(to: end), weekColor)] } ?? []
+            : month ? (extraProjection != nil ? weekProjection.map { [($0.clipped(to: end), weekColor)] } ?? [] : [])
+            : []   // Week: the session's projection is minutes long there; its end label says it instead
+        // The session's end label with where it's heading at its reset: "5h 57% → 65%".
+        let sessionAhead = sessionProjection.map { " → \(Int(($0.to / 5).rounded() * 5))%" } ?? ""   // to 5, as its "≈ 35%"
+        // The hover over the future follows every projection drawn, to the furthest one's end.
+        let future: (from: Date, to: Date)? = { () -> (from: Date, to: Date)? in
+            let spans = ([projection].compactMap { $0 } + besides.map { $0.0 }).map { $0.span }
+            guard let from = spans.map { $0.from }.min(), let to = spans.map { $0.to }.max() else { return nil }
+            return (from, to)
+        }()
+        let active = activeHover(hovered, preview: previewHover, times: times, future: future)
         // Legend: a short line key beside each name (identity is never colour alone;
         // the line ends are labelled too).
         // One line where it fits: short names once it's crowded ("Week" for "Week (7 d)"), other
@@ -2102,7 +2126,7 @@ struct LimitsHistoryChart: View {
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 }
                 ForEach(series, id: \.0.key) { l, pts in
-                    lineMarks(l, pts, labelled: active == nil, nudge: nudges[l.key] ?? 0)
+                    lineMarks(l, pts, labelled: active == nil, nudge: nudges[l.key] ?? 0, suffix: l.key == "five_hour" ? sessionAhead : "")
                 }
                 // 5 h limit hits: ticks along the bottom as tall as each blocked the session, as in the
                 // long view (dots at 100% crowded the week's line there), with a count on busy days.
@@ -2118,12 +2142,15 @@ struct LimitsHistoryChart: View {
                             }
                     }
                 }
+                ForEach(Array(besides.enumerated()), id: \.offset) { i, p in
+                    p.0.marks(color: p.1, domain: (start, end), id: "projection-\(i)")
+                }
                 if let projection {
                     projection.marks(color: projectionColor, domain: (start, end))
                 }
-                if let h = active, now < h, let projection {
-                    // Along the dashed line: the projected number (the week's; Day: the session's; Month: extra usage's).
-                    projection.hoverMarks(at: h, color: projectionColor, domain: (start, end))
+                if let h = active, now < h, projection != nil || !besides.isEmpty {
+                    // Along the dashed lines: each projection's number there, with its colour.
+                    projectionHover(at: h, (projection.map { [($0, projectionColor)] } ?? []) + besides, domain: (start, end))
                 } else if let h = active {
                     hoverMarks(at: h, series: series, hits: hits, domain: (start, end))
                 }
@@ -2132,8 +2159,11 @@ struct LimitsHistoryChart: View {
             .chartYScale(domain: 0...100)
             .chartXAxis { dayAxis(period: day ? "hours" : month ? extra?.spend?.period ?? "monthly" : "weekly", start: start, end: end) }
             .chartYAxis { percentAxis() }
-            .chartPlotStyle { $0.padding(.trailing, hasExtra && !extraView.percent ? 62 : shownModels().isEmpty && !hasExtra ? 34 : 56) }   // room for the end labels
-            .modifier(HoverLayer(times: times, future: projection?.span, hovered: $hovered))
+            // Room for the end labels ("7d 60%") only where a line ends near the right edge: in a
+            // week seen mid-way they sit inside the chart, and the room would be an empty margin.
+            .chartPlotStyle { $0.padding(.trailing, Self.endsNearEdge(series.map(\.1), start: start, end: end)
+                ? (hasExtra && !extraView.percent ? 62 : shownModels().isEmpty && !hasExtra ? 34 : 56) : 8) }
+            .modifier(HoverLayer(times: times, future: future, hovered: $hovered))
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)
             .accessibilityLabel(label + (projection.map { ", projected \($0.endLabel)" } ?? ""))
@@ -2159,7 +2189,7 @@ struct LimitsHistoryChart: View {
     /// A line: faint where unrecorded, its value at the end (not for other accounts' lines: they'd
     /// land on this account's; the legend names them and the hover gives their numbers).
     @ChartContentBuilder
-    private func lineMarks(_ l: Line, _ pts: [ChartPoint], labelled: Bool, nudge: CGFloat) -> some ChartContent {
+    private func lineMarks(_ l: Line, _ pts: [ChartPoint], labelled: Bool, nudge: CGFloat, suffix: String = "") -> some ChartContent {
         ForEach(ChartGap.gaps(pts.map { ($0.t, $0.value) })) { g in
             LineMark(x: .value("Time", g.from.t), y: .value("Used", g.from.value),
                      series: .value("Run", "\(l.key)-gap-\(g.id)"))
@@ -2178,11 +2208,34 @@ struct LimitsHistoryChart: View {
             PointMark(x: .value("Time", last.t), y: .value("Used", last.value))
                 .foregroundStyle(l.color).symbolSize(24)
                 .annotation(position: .trailing, spacing: 3) {
-                    Text(endText(l, last.value))
+                    Text(endText(l, last.value) + suffix)
                         .font(.system(size: 9, weight: .semibold)).foregroundStyle(.primary)
                         .offset(y: nudge)
                 }
         }
+    }
+
+    /// The hover over the future: a rule, each projection's point there, and one tooltip with every
+    /// projection's number, each marked with its line's colour.
+    @ChartContentBuilder
+    private func projectionHover(at h: Date, _ ps: [(ChartProjection, Color)], domain: (start: Date, end: Date)) -> some ChartContent {
+        let leftHalf = h < domain.start.addingTimeInterval(domain.end.timeIntervalSince(domain.start) / 2)
+        let on = ps.filter { !(h < $0.0.now) && !($0.0.end < h) }
+        RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
+            .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
+                        overflowResolution: .init(x: .disabled, y: .fit(to: .chart))) {
+                Tooltip(lines: [tooltipTime.string(from: h)] + on.map { $0.0.hoverText($0.0.value(at: h)) },
+                        swatches: Dictionary(uniqueKeysWithValues: on.enumerated().map { ($0.offset + 1, $0.element.1) }))
+            }
+        ForEach(Array(on.enumerated()), id: \.offset) { _, p in
+            PointMark(x: .value("Time", h), y: .value("Value", p.0.value(at: h))).foregroundStyle(p.1.opacity(0.7)).symbolSize(36)
+        }
+    }
+
+    /// Whether a line's last point (where its end label goes) falls in the last 20% of the range.
+    static func endsNearEdge(_ lines: [[ChartPoint]], start: Date, end: Date) -> Bool {
+        let edge = end.addingTimeInterval(-end.timeIntervalSince(start) * 0.2)
+        return lines.contains { $0.last.map { !($0.t < edge) } ?? false }
     }
 
     /// How far (in points, down is positive) to move each end label so labels at least `gap` % apart

@@ -20,6 +20,8 @@ struct MenuBarLabel: View {
     @AppStorage(MenuBarImage.ExtraLook.projectionKey) private var extraProjection = MenuBarImage.Projection.off.rawValue
     @AppStorage(MenuBarImage.ExtraLook.aheadKey) private var extraAhead = MenuBarImage.AheadAs.points.rawValue
     @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
+    @AppStorage(MenuBarImage.ExtraLook.labelsKey) private var extraLabels = "words"
+    @AppStorage(MenuBarImage.ExtraValue.projectionKey) private var extraProjectionOn = false
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
 
@@ -36,10 +38,11 @@ struct MenuBarLabel: View {
         let mainStyle = MenuBarImage.Style(saved: style)
         Group {
             if let image = MenuBarImage.item(style: mainStyle, rows: model.menuBarRows(),
-                                             rings: model.compactRings(), extra: model.extraRow(left: extraCounts == "left"), options: options,
+                                             rings: model.compactRings(), extra: model.extraRow(left: extraCounts == "left", also: extraProjection, projectionOn: extraProjectionOn), options: options,
                                              extraStyle: MenuBarImage.ExtraLook.style(saved: extraStyle, main: mainStyle),
                                              extraOptions: MenuBarImage.ExtraLook.options(options, number: extraNumber, projection: extraProjection,
-                                                                                          ahead: extraAhead, pace: extraPace)) {
+                                                                                          ahead: extraAhead, pace: extraPace, labels: extraLabels,
+                                                                                          projectionOn: extraProjectionOn)) {
                 // Old numbers (signed out, or no fetch working) are faded inside `item`.
                 Image(nsImage: image)
             } else {
@@ -69,6 +72,8 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.ExtraLook.projectionKey) private var extraProjection = MenuBarImage.Projection.off.rawValue
     @AppStorage(MenuBarImage.ExtraLook.aheadKey) private var extraAhead = MenuBarImage.AheadAs.points.rawValue
     @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
+    @AppStorage(MenuBarImage.ExtraLook.labelsKey) private var extraLabels = "words"
+    @AppStorage(MenuBarImage.ExtraValue.projectionKey) private var extraProjectionOn = false
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
     @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
@@ -77,6 +82,9 @@ struct MenuBarSettings: View {
     @AppStorage(ExtraUsageView.placeKey) private var extraPlace = "separate"
     @AppStorage(ExtraUsageView.showsKey) private var extraChartShows = "used"
     @AppStorage(ExtraUsageView.unitKey) private var extraUnit = "auto"
+    /// The groups whose Customise switches are open ("menubar", "extra"); closed by default.
+    static let customiseKey = "settingsCustomiseOpen"
+    @AppStorage(MenuBarSettings.customiseKey) private var customiseOpen = ""
 
     var body: some View {
         let snapshot = model.snapshot
@@ -86,6 +94,107 @@ struct MenuBarSettings: View {
         VStack(alignment: .leading, spacing: 5) {
             header("menubar", "Usage in menu bar", summary: menuBarSummary(snapshot, style: style, budget: budget, projectionOn: projectionOn))
             if isOpen("menubar") {
+            usageLooks(snapshot, style: style, budget: budget, projectionOn: projectionOn)
+            if Self.inlineCustomise && customising("menubar") { usageSwitches(snapshot, style: style, budget: budget, projectionOn: projectionOn) }
+            }
+            if snapshot?.extraUsage != nil {
+                header("extra", "Extra usage", summary: extraSummary(main: style))
+                if isOpen("extra") { extraUsageItem(main: style) }
+            }
+            header("graphs", "Bars and graphs in popup", summary: graphsSummary(snapshot))
+            if isOpen("graphs") { graphs(snapshot) }
+        }
+    }
+
+    // MARK: Groups: open by default, each folds on its own (remembered), a closed one summed up on its heading line.
+
+    private var closed: Set<String> { Set(closedSections.split(separator: ",").map(String.init)) }
+    /// The groups no longer fold (each is a row or two); kept for older saved values.
+    private func isOpen(_ id: String) -> Bool { true }
+
+    private func header(_ id: String, _ title: String, summary: String) -> some View {
+        Text(title).font(.system(size: 11, weight: .semibold))
+            .padding(.top, id == "menubar" ? 0 : 8)
+    }
+
+    /// "Bars · Colour · 5h · % · →": what the closed group is set to.
+    private func menuBarSummary(_ s: UsageSnapshot?, style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> String {
+        var parts = [style.name(single: budget)]
+        if style != .text { parts.append(MenuBarImage.Palette(saved: palette).name) }
+        if s?.window("five_hour") != nil && s?.window("seven_day") != nil, MenuBarImage.Limits(saved: limits) != .both {
+            parts.append(MenuBarImage.Limits(saved: limits).name)
+        }
+        if showPercent { parts.append(budget ? MenuBarImage.BudgetAs(saved: budgetAs).name : "%") }
+        if projectionOn { parts.append("projection") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func extraSummary(main: MenuBarImage.Style) -> String {
+        let show = MenuBarImage.ExtraShow(saved: extraShow)
+        guard show != .off else { return show.name }
+        let number = MenuBarImage.ExtraLook.number(saved: extraNumber)
+        return [show.name, extraStyle == "same" ? "Same" : MenuBarImage.ExtraLook.style(saved: extraStyle, main: main).name(single: true),
+                number == "off" ? nil : MenuBarImage.BudgetAs(saved: number).name, extraCounts == "left" ? "Left" : nil,
+                [("other", extraCounts == "left" ? "+ used" : "+ left"), ("on", "projection")].first { $0.0 == MenuBarImage.ExtraLook.also(saved: extraProjection) }?.1]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func graphsSummary(_ s: UsageSnapshot?) -> String {
+        var parts: [String] = []
+        if let name = modelWeekName(s) { parts.append("\(name) \(MenuBarImage.ModelWeekShow(saved: modelShow).name.lowercased())") }
+        if s?.extraUsage != nil {
+            let v = ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit)
+            parts.append("extra " + (v.together ? "in the limits chart" : "own chart"))
+            if v.left { parts.append("left") }
+        }
+        if showTimeUsed { parts.append("time used") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// "Fable": the first model's own week, when there's a 7 d week beside it.
+    private func modelWeekName(_ s: UsageSnapshot?) -> String? {
+        guard let s, s.window("seven_day") != nil,
+              let key = s.windows.map(\.key).filter({ $0.hasPrefix("seven_day_") }).sorted().first else { return nil }
+        return key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    /// Settings → Bars and graphs: what the popup's bars and charts show.
+    @ViewBuilder private func graphs(_ snapshot: UsageSnapshot?) -> some View {
+        // A model's own week (Fable): its bar and its line, beside the 7 d week; without a 7 d week it is the week.
+        if let name = modelWeekName(snapshot) {
+            row(name, help: "\(name)'s own weekly limit: its bar above the charts and its line in the 5h/7d chart. "
+                + "When used: only once it's above 0% this week (the line: where it was used in the period shown). Off: neither.") {
+                ModeSwitch(mode: Binding(get: { MenuBarImage.ModelWeekShow(saved: modelShow).rawValue }, set: { modelShow = $0 }),
+                           options: MenuBarImage.ModelWeekShow.allCases.map { ($0.rawValue, $0.name) })
+            }
+        }
+        // Extra usage's chart (Pro/Max with extra usage): where it shows, used or left, % or money.
+        if snapshot?.extraUsage?.spend != nil {
+            let v = ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit)
+            row("Extra usage", help: "Own chart: a $ chart of its own under the 5h/7d one. In limits: a neutral line in the "
+                + "5h/7d chart, in % of its monthly limit, so work going on while the session or week is at 100% shows as money spent.") {
+                ModeSwitch(mode: Binding(get: { v.together ? "together" : "separate" }, set: { extraPlace = $0 }),
+                           options: [("separate", "Own chart"), ("together", "In limits")])
+            }
+        }
+        Toggle("Time used under each bar", isOn: $showTimeUsed)
+            .help("How much of each limit's window has gone by (· 62% of time), where the pace tick is. "
+                  + "Off: only in the tick's hover.")
+            .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
+            .padding(.top, 1)
+    }
+
+    /// The extra usage item's own settings (Pro/Max with extra usage turned on). Colours and Labels
+    /// are the limits' item's.
+    @ViewBuilder private func extraUsageItem(main: MenuBarImage.Style) -> some View {
+        let show = MenuBarImage.ExtraShow(saved: extraShow)
+        extraLooks(main: main)
+        if show != .off { extraCountsAndUnit() }
+        if Self.inlineCustomise && customising("extra") { extraSwitches(main: main) }
+    }
+
+    /// Usage in menu bar's switches (in the Customise popover).
+    @ViewBuilder private func usageSwitches(_ snapshot: UsageSnapshot?, style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> some View {
             // Combinations that would leave the menu bar item empty (nothing to click) are greyed out.
             let empty = "Nothing would show in the menu bar: turn on Number or Projection first"
             row("Indicator") {
@@ -147,127 +256,13 @@ struct MenuBarSettings: View {
             }
             .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
             .padding(.top, 1)
-            }
-            if snapshot?.extraUsage != nil {
-                header("extra", "Extra usage in menu bar", summary: extraSummary(main: style))
-                if isOpen("extra") { extraUsageItem(main: style) }
-            }
-            header("graphs", "Bars and graphs in popup", summary: graphsSummary(snapshot))
-            if isOpen("graphs") { graphs(snapshot) }
-        }
     }
 
-    // MARK: Groups: open by default, each folds on its own (remembered), a closed one summed up on its heading line.
-
-    private var closed: Set<String> { Set(closedSections.split(separator: ",").map(String.init)) }
-    private func isOpen(_ id: String) -> Bool { !closed.contains(id) }
-
-    private func header(_ id: String, _ title: String, summary: String) -> some View {
-        Button {
-            var c = closed
-            if isOpen(id) { c.insert(id) } else { c.remove(id) }
-            withAnimation(.easeInOut(duration: 0.15)) { closedSections = c.sorted().joined(separator: ",") }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .rotationEffect(.degrees(isOpen(id) ? 90 : 0))
-                    .frame(width: 10)
-                Text(title).font(.system(size: 11, weight: .semibold))
-                if !isOpen(id) {
-                    Text(summary).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, id == "menubar" ? 0 : 6)
-        .help(isOpen(id) ? "Fold these settings" : "Show these settings")
-    }
-
-    /// "Bars · Colour · 5h · % · →": what the closed group is set to.
-    private func menuBarSummary(_ s: UsageSnapshot?, style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> String {
-        var parts = [style.name(single: budget)]
-        if style != .text { parts.append(MenuBarImage.Palette(saved: palette).name) }
-        if s?.window("five_hour") != nil && s?.window("seven_day") != nil, MenuBarImage.Limits(saved: limits) != .both {
-            parts.append(MenuBarImage.Limits(saved: limits).name)
-        }
-        if showPercent { parts.append(budget ? MenuBarImage.BudgetAs(saved: budgetAs).name : "%") }
-        if projectionOn { parts.append("projection") }
-        return parts.joined(separator: " · ")
-    }
-
-    private func extraSummary(main: MenuBarImage.Style) -> String {
-        let show = MenuBarImage.ExtraShow(saved: extraShow)
-        guard show != .off else { return show.name }
-        let number = MenuBarImage.ExtraLook.number(saved: extraNumber)
-        return [show.name, extraStyle == "same" ? "Same" : MenuBarImage.ExtraLook.style(saved: extraStyle, main: main).name(single: true),
-                number == "off" ? nil : MenuBarImage.BudgetAs(saved: number).name, extraCounts == "left" ? "Left" : nil]
-            .compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func graphsSummary(_ s: UsageSnapshot?) -> String {
-        var parts: [String] = []
-        if let name = modelWeekName(s) { parts.append("\(name) \(MenuBarImage.ModelWeekShow(saved: modelShow).name.lowercased())") }
-        if s?.extraUsage != nil {
-            let v = ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit)
-            parts.append("extra " + (v.together ? "in the limits chart" : "own chart"))
-            if v.left { parts.append("left") }
-        }
-        if showTimeUsed { parts.append("time used") }
-        return parts.joined(separator: " · ")
-    }
-
-    /// "Fable": the first model's own week, when there's a 7 d week beside it.
-    private func modelWeekName(_ s: UsageSnapshot?) -> String? {
-        guard let s, s.window("seven_day") != nil,
-              let key = s.windows.map(\.key).filter({ $0.hasPrefix("seven_day_") }).sorted().first else { return nil }
-        return key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
-    }
-
-    /// Settings → Bars and graphs: what the popup's bars and charts show.
-    @ViewBuilder private func graphs(_ snapshot: UsageSnapshot?) -> some View {
-        // A model's own week (Fable): its bar and its line, beside the 7 d week; without a 7 d week it is the week.
-        if let name = modelWeekName(snapshot) {
-            row(name, help: "\(name)'s own weekly limit: its bar above the charts and its line in the 5h/7d chart. "
-                + "When used: only once it's above 0% this week (the line: where it was used in the period shown). Off: neither.") {
-                ModeSwitch(mode: Binding(get: { MenuBarImage.ModelWeekShow(saved: modelShow).rawValue }, set: { modelShow = $0 }),
-                           options: MenuBarImage.ModelWeekShow.allCases.map { ($0.rawValue, $0.name) })
-            }
-        }
-        // Extra usage's chart (Pro/Max with extra usage): where it shows, used or left, % or money.
-        if let spend = snapshot?.extraUsage?.spend {
-            let v = ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit)
-            row("Extra usage", help: "Own chart: a $ chart of its own under the 5h/7d one. In limits: a neutral line in the "
-                + "5h/7d chart, in % of its monthly limit, so work going on while the session or week is at 100% shows as money spent.") {
-                ModeSwitch(mode: Binding(get: { v.together ? "together" : "separate" }, set: { extraPlace = $0 }),
-                           options: [("separate", "Own chart"), ("together", "In limits")])
-            }
-            row("Counts", help: "Used: up from $0. Left: down from its monthly limit (labels \"$38 left · $12 used\"). "
-                + "Per day and the long view stay what was spent.") {
-                ModeSwitch(mode: Binding(get: { v.left ? "left" : "used" }, set: { extraChartShows = $0 }),
-                           options: [("used", "Used"), ("left", "Left")])
-            }
-            row("Unit", help: "% of its monthly limit or money. By default money in its own chart and % in the limits chart.") {
-                ModeSwitch(mode: Binding(get: { v.percent ? "percent" : "money" }, set: { extraUnit = $0 }),
-                           options: [("percent", "%"), ("money", currencySymbol(spend.limit.currency))])
-            }
-        }
-        Toggle("Time used under each bar", isOn: $showTimeUsed)
-            .help("How much of each limit's window has gone by (· 62% of time), where the pace tick is. "
-                  + "Off: only in the tick's hover.")
-            .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
-            .padding(.top, 1)
-    }
-
-    /// The extra usage item's own settings (Pro/Max with extra usage turned on). Colours and Labels
-    /// are the limits' item's.
-    @ViewBuilder private func extraUsageItem(main: MenuBarImage.Style) -> some View {
+    /// Extra usage's switches (in the Customise popover): what it shows (Value), with what (Indicator),
+    /// plus its projection; every combination works.
+    @ViewBuilder private func extraSwitches(main: MenuBarImage.Style) -> some View {
         let show = MenuBarImage.ExtraShow(saved: extraShow)
         let look = MenuBarImage.ExtraLook.style(saved: extraStyle, main: main)
-        let number = MenuBarImage.ExtraLook.number(saved: extraNumber)
-        let projectionOn = MenuBarImage.Projection(saved: extraProjection) == .on
         row("Show", help: "Your extra usage as its own $ item next to the 5h and 7d one. When at risk: only while it's "
             + "projected to run out before the monthly reset, or once it has (then it says \"out\" until the reset). "
             + "When used: from the first cent this month until the monthly reset (it stays at $0 until a limit runs out). "
@@ -276,34 +271,39 @@ struct MenuBarSettings: View {
                        options: MenuBarImage.ExtraShow.allCases.map { ($0.rawValue, $0.name) })
         }
         if show != .off {
-            let empty = "Nothing would show for extra usage: turn on Number or Projection first"
-            row("Indicator", help: "Same: as the 5h and 7d item. Or its own: Bar, Circle, Dot, Gauge or Off (the number alone).") {
+            // Combinations that would show nothing, or two things in one place, are greyed out with why.
+            let textOnly = Set(["dots", "text"] + (main.needsText ? ["same"] : []))
+            let nothing = "Nothing would show: pick a Value or turn on Projection first"
+            let pairOrFraction = [.usedLeft, .leftUsed, .fraction].contains(extraValue)
+            row("Indicator", help: "Same: as the 5h and 7d item. Or its own: Bar, Circle, Dot, Gauge or Off (the text alone).") {
                 ModeSwitch(mode: Binding(get: { extraStyle == "same" ? "same" : look.rawValue }, set: { extraStyle = $0 }),
                            options: MenuBarImage.ExtraLook.styles,
-                           disabled: number == "off" && !projectionOn
-                               ? Dictionary(uniqueKeysWithValues: (["dots", "text"] + (main.needsText ? ["same"] : [])).map { ($0, empty) }) : [:])
+                           disabled: extraValue == .none && !extraProjectionOn
+                               ? Dictionary(uniqueKeysWithValues: textOnly.map { ($0, nothing) }) : [:])
             }
-            row("Number", help: "The share of its monthly limit (25%), the money ($12), or off (the bar or ring alone).") {
-                ModeSwitch(mode: Binding(get: { number }, set: { extraNumber = $0 }),
-                           options: MenuBarImage.ExtraLook.numbers,
-                           disabled: look.needsText && !projectionOn ? ["off": "Nothing would show for extra usage: turn on Projection first"] : [:])
+            row("Value", help: "What its text shows, in the Unit: what's spent ($12), what's left ($38 left), both in either order, "
+                + "the Fraction (spent over its limit, $12 over $50), or None (the indicator alone). The chart counts the same way.") {
+                ModeSwitch(mode: Binding(get: { extraValue.rawValue }, set: { setExtraValue(MenuBarImage.ExtraValue(rawValue: $0) ?? .used) }),
+                           options: MenuBarImage.ExtraValue.allCases.map { ($0.rawValue, $0.name) },
+                           disabled: look.needsText && !extraProjectionOn ? ["none": "Nothing would show with this indicator: turn on Projection first"] : [:])
             }
-            row("Counts", help: "Used: what's been spent ($60, 2%). Left: what's left of the monthly limit "
-                + "($37 left, 75% left), the bar filling with what's left; its colour still follows what's used.") {
-                ModeSwitch(mode: Binding(get: { extraCounts == "left" ? "left" : "used" }, set: { extraCounts = $0 }),
-                           options: [("used", "Used"), ("left", "Left")])
+            row("Projection", help: "What's spent by the monthly reset (→$45), or when it runs out (out 16 Dec), beside the value.") {
+                ModeSwitch(mode: Binding(get: { extraProjectionOn ? "on" : "off" }, set: { extraProjectionOn = $0 == "on" }),
+                           options: [("off", "Off"), ("on", "On")])
             }
-            row("Projection", help: "Where it's heading at the monthly reset, at the pace so far (→$16, →32%). "
-                + "With Number off, in the number's place.") {
-                ModeSwitch(mode: Binding(get: { projectionOn ? "on" : "off" }, set: { extraProjection = $0 }),
-                           options: MenuBarImage.Projection.allCases.map { ($0.rawValue, $0.name) },
-                           disabled: look.needsText && number == "off" ? ["off": "Nothing would show for extra usage: turn on Number first"] : [:])
+            row("Labels", help: "Words: the $ label, and \"used\" and \"left\" when two amounts show. Off: the amounts alone. "
+                + "Its own, apart from the 5h and 7d item's Labels.") {
+                ModeSwitch(mode: Binding(get: { extraLabels == "off" ? "off" : "words" }, set: { extraLabels = $0 }),
+                           options: [("words", "Words"), ("off", "Off")])
             }
             row("When ahead", help: "Once it's 15+ points ahead of spending its monthly limit evenly over the month. "
-                + "Extra usage only grows once a session or weekly limit runs out, so it's mostly far below that pace, then jumps. "
-                + "+N: points ahead. time left: until the limit runs out at this pace. early: how long before the monthly reset that is.") {
+                + "Extra usage only grows once a session or weekly limit runs out, so it's mostly far below that pace, then jumps.") {
                 ModeSwitch(mode: Binding(get: { MenuBarImage.ExtraLook.ahead(saved: extraAhead) }, set: { extraAhead = $0 }),
-                           options: [("off", "Off")] + MenuBarImage.AheadAs.allCases.map { ($0.rawValue, $0.name) })
+                           options: [("off", "Off")] + MenuBarImage.AheadAs.allCases.map { ($0.rawValue, $0.name) },
+                           disabled: pairOrFraction && extraProjectionOn
+                               ? Dictionary(uniqueKeysWithValues: MenuBarImage.AheadAs.allCases.map {
+                                   ($0.rawValue, "Beside two values or a fraction, the projection takes this place: turn Projection off first") })
+                               : [:])
             }
             if look == .bars || look == .compact {
                 Toggle("Pace tick", isOn: $extraPace)
@@ -311,6 +311,232 @@ struct MenuBarSettings: View {
                     .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
                     .padding(.top, 1)
             }
+        }
+    }
+
+    // MARK: Looks: ready-made settings as live previews; the switches under Customise.
+
+    private func customising(_ id: String) -> Bool { customiseOpen.split(separator: ",").contains { $0 == id } }
+
+    /// Renders can't draw a popover: there the switches show in place (`customise=`).
+    static let inlineCustomise = CommandLine.arguments.contains("--render-preview")
+    /// The group whose Customise popover is open.
+    @ViewState private var popover: String? = nil
+
+    /// "Customise…" with what's set, opening that group's switches in a popover beside the popup.
+    private func customiseLine<Content: View>(_ id: String, summary: String, @ViewBuilder content: @escaping () -> Content) -> some View {
+        HStack(spacing: 6) {
+            Text(summary).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 4)
+            Button("Customise…") { popover = popover == id ? nil : id }
+                .controlSize(.small)
+                .help("Every switch behind the looks, for a combination of your own")
+                .popover(isPresented: Binding(get: { popover == id }, set: { if !$0, popover == id { popover = nil } }),
+                         arrowEdge: .trailing) {
+                    VStack(alignment: .leading, spacing: 5) { content() }
+                        .padding(12)
+                        .frame(width: 340)
+                }
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// The options the menu bar item is drawn with now (as `MenuBarLabel` builds them).
+    private func currentOptions(_ s: UsageSnapshot?) -> MenuBarImage.Options {
+        MenuBarImage.Options(labels: showLabels && s?.isBudgetOnly != true, percent: showPercent, pace: showPace,
+                             ahead: showAhead, aheadAs: MenuBarImage.AheadAs(saved: aheadAs),
+                             palette: MenuBarImage.Palette(saved: palette), budgetAs: MenuBarImage.BudgetAs(saved: budgetAs),
+                             extra: false, limits: MenuBarImage.Limits(saved: limits),
+                             projection: MenuBarImage.Projection(saved: projection))
+    }
+
+    private func tile(_ image: NSImage?, _ name: String, selected: Bool, action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            VStack(spacing: 3) {
+                Group {
+                    if let image {
+                        Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    } else {
+                        Text("Hidden").font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: 20)
+                .padding(.vertical, 5).padding(.horizontal, 4)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.07)))
+                Text(name).font(.system(size: 10)).foregroundStyle(selected ? .primary : .secondary).lineLimit(1)
+            }
+            .padding(4)
+            .overlay(RoundedRectangle(cornerRadius: 7)
+                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: selected ? 2 : 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+    }
+
+    private static let tileColumns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
+
+    /// One row per item: how it looks now (drawn with your numbers), a Look menu of presets (each
+    /// drawn too), and Customise… for every switch, in a popover.
+    private func lookRow<Content: View>(_ id: String, now: NSImage?, look: String,
+                                        presets: [LookPreset],
+                                        @ViewBuilder switches: @escaping () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                if let now {
+                    Image(nsImage: now).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                } else {
+                    Text("Hidden").font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: 20)
+            .padding(.vertical, 5).padding(.horizontal, 6)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.07)))
+            Button { popover = popover == id + "-look" ? nil : id + "-look" } label: {
+                HStack(spacing: 3) {
+                    Text(look).font(.system(size: 11))
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("Ready-made looks, each drawn with your numbers")
+            .popover(isPresented: Binding(get: { popover == id + "-look" }, set: { if !$0, popover == id + "-look" { popover = nil } }),
+                     arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(presets.enumerated()), id: \.offset) { _, p in
+                        Button { p.apply(); popover = nil } label: {
+                            HStack(spacing: 8) {
+                                Group {
+                                    if let image = p.image {
+                                        Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                                    } else {
+                                        Text("Hidden").font(.system(size: 10)).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(width: 120, height: 20)
+                                .padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.07)))
+                                Text(p.name).font(.system(size: 11))
+                                Spacer(minLength: 8)
+                                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).opacity(p.selected ? 1 : 0)
+                            }
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(p.selected ? Color.accentColor.opacity(0.15) : .clear))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if !presets.contains(where: \.selected) {
+                        Text("Now: Custom (set with Customise…)").font(.system(size: 10)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.top, 4)
+                    }
+                }
+                .padding(8)
+                .frame(width: 300)
+            }
+            Button("Customise…") { popover = popover == id ? nil : id }
+                .buttonStyle(.link).font(.system(size: 11))
+                .help("Every switch behind the looks, for a combination of your own")
+        }
+        // Below the whole row, so the preview stays in sight while the switches change it (beside the
+        // button, macOS put it over the preview when the popup sits at the screen's right edge).
+        .popover(isPresented: Binding(get: { popover == id }, set: { if !$0, popover == id { popover = nil } }),
+                 arrowEdge: .bottom) {
+            // As wide as its widest row (Value has six choices), so nothing is cut off.
+            VStack(alignment: .leading, spacing: 5) { switches() }
+                .padding(12)
+                .frame(minWidth: 340)
+                .fixedSize()
+        }
+    }
+
+    private func usageLooks(_ s: UsageSnapshot?, style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> some View {
+        let base = currentOptions(s)
+        let rows = model.menuBarRows(), rings = model.compactRings()
+        let current = MenuBarImage.UsageLook.matching(style: style, percent: showPercent, projection: projectionOn,
+                                                      labels: showLabels, budget: budget, palette: MenuBarImage.Palette(saved: palette))
+        var presets: [LookPreset] = []
+        for look in MenuBarImage.UsageLook.allCases {
+            var o: MenuBarImage.Options = base
+            o.percent = look.percent
+            o.projection = look.projection ? .on : .off
+            o.labels = look.labels && !budget
+            if let p = look.palette { o.palette = p }
+            let image: NSImage? = MenuBarImage.item(style: look.style, rows: rows, rings: rings, extra: nil, options: o)
+            let apply: () -> Void = {
+                menuBarStyle = look.style.rawValue; showPercent = look.percent
+                if let p = look.palette { palette = p.rawValue }
+                projection = look.projection ? "on" : "off"
+                if !budget { showLabels = look.labels }
+            }
+            presets.append(LookPreset(name: look.name, image: image, selected: current == look, apply: apply))
+        }
+        return lookRow("menubar", now: MenuBarImage.item(style: style, rows: rows, rings: rings, extra: nil, options: base),
+                       look: current?.name ?? "Custom", presets: presets) {
+            usageSwitches(s, style: style, budget: budget, projectionOn: projectionOn)
+        }
+    }
+
+    /// The menu bar Number's value for the shared Unit: "amount" for money, else "percent".
+    private var unitNumber: String {
+        // Never set (renders, before the 0.2.5 migration ran): the menu bar's number decides.
+        if extraUnit == "auto", extraNumber == "percent" || extraNumber == "amount" { return extraNumber }
+        return ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit).percent ? "percent" : "amount"
+    }
+
+    /// The Value now, from Counts, Number and Also show.
+    private var extraValue: MenuBarImage.ExtraValue {
+        .from(counts: extraCounts == "left" ? "left" : "used", numberOn: MenuBarImage.ExtraLook.number(saved: extraNumber) != "off",
+              also: MenuBarImage.ExtraLook.also(saved: extraProjection))
+    }
+
+    private func setExtraValue(_ v: MenuBarImage.ExtraValue) {
+        extraCounts = v.counts; extraChartShows = v.counts
+        extraNumber = v.numberOn ? unitNumber : "off"
+        extraProjection = v.also
+    }
+
+    private func extraLooks(main: MenuBarImage.Style) -> some View {
+        let base = currentOptions(model.snapshot)
+        let show = MenuBarImage.ExtraShow(saved: extraShow)
+        let current = MenuBarImage.ExtraPreset.matching(show: show, style: extraStyle, value: extraValue, projectionOn: extraProjectionOn)
+        var presets: [LookPreset] = []
+        for p in MenuBarImage.ExtraPreset.allCases {
+            let image: NSImage? = p == .off ? nil
+                : extraImage(base, main: main, style: p.style, value: p.value, projectionOn: p.projectionOn)
+            let apply: () -> Void = {
+                extraShow = p.show.rawValue
+                if p != .off { extraStyle = p.style; setExtraValue(p.value); extraProjectionOn = p.projectionOn }
+            }
+            presets.append(LookPreset(name: p.name, image: image, selected: current == p, apply: apply))
+        }
+        let name = current?.name ?? MenuBarImage.ExtraPreset.describe(show: show, style: extraStyle, main: main,
+                                                                       value: extraValue, projectionOn: extraProjectionOn)
+        return lookRow("extra", now: show == .off ? nil : extraImage(base, main: main, style: extraStyle, value: extraValue, projectionOn: extraProjectionOn),
+                       look: name, presets: presets) {
+            extraSwitches(main: main)
+        }
+    }
+
+    private func extraImage(_ base: MenuBarImage.Options, main: MenuBarImage.Style, style: String,
+                            value: MenuBarImage.ExtraValue, projectionOn: Bool) -> NSImage? {
+        guard let row = model.extraRow(left: value.counts == "left", also: value.also, projectionOn: projectionOn) else { return nil }
+        let o = MenuBarImage.ExtraLook.options(base, number: value.numberOn ? unitNumber : "off", projection: value.also,
+                                               ahead: extraAhead, pace: extraPace, labels: extraLabels, projectionOn: projectionOn)
+        let st = MenuBarImage.ExtraLook.style(saved: style, main: main)
+        return MenuBarImage.item(style: st, rows: [row], rings: [row], extra: nil, options: o)
+    }
+
+    /// Counts and Unit: one setting for the extra usage item and its chart.
+    @ViewBuilder private func extraCountsAndUnit() -> some View {
+        let symbol = currencySymbol(model.snapshot?.extraUsage?.spend?.limit.currency ?? "USD")
+        row("Unit", help: "% of its monthly limit, or money. In the menu bar and the chart alike.") {
+            ModeSwitch(mode: Binding(get: { unitNumber == "percent" ? "percent" : "money" }, set: { v in
+                           extraUnit = v
+                           if MenuBarImage.ExtraLook.number(saved: extraNumber) != "off" { extraNumber = v == "money" ? "amount" : "percent" }
+                       }),
+                       options: [("percent", "%"), ("money", symbol)])
         }
     }
 
@@ -358,6 +584,7 @@ struct UsagePanel: View {
             HStack {
                 Text("Claude usage").font(.system(size: 12, weight: .semibold))
                 Spacer()
+                appMenu
                 Button { settingsShown.toggle() } label: { Image(systemName: settingsShown ? "gearshape.fill" : "gearshape") }
                     .buttonStyle(.borderless)
                     .help(settingsShown ? "Hide the menu bar settings" : "Menu bar settings")
@@ -413,39 +640,40 @@ struct UsagePanel: View {
     }
 
     /// The settings' last row: open at login (or how it's opened) and Quit.
+    /// The settings' last row: what the update check found, and Quit. The app's own switches are in
+    /// the header's ⋯ menu (`appMenu`).
+    /// Updates, the signed-out notice and opening at login: set once, so in a menu, not in the settings.
+    private var appMenu: some View {
+        Menu {
+            Toggle("Check for updates daily", isOn: $checkForUpdates)
+            Button("Check for updates now") { Task { await updater.checkNow() } }.disabled(updater.checking)
+            Divider()
+            Toggle("Notify when signed out", isOn: $notifySignedOut)
+            if let note = Install.loginNote {
+                Text(note)
+            } else if !Install.byHomebrew {
+                Toggle("Open at login", isOn: $openAtLogin)
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onChange(of: checkForUpdates) { _, _ in Task { await updater.check() } }
+        .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
+        .help("Updates, the signed-out notice and opening at login")
+    }
+
     private var appRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Toggle("Check for updates", isOn: $checkForUpdates)
-                    .toggleStyle(.checkbox)
-                    .onChange(of: checkForUpdates) { _, _ in Task { await updater.check() } }
-                    .help("Once a day, ask GitHub for the latest version (nothing about you or your usage is sent). "
-                          + "Off: the app talks only to api.anthropic.com.")
-                Button("Check now") { Task { await updater.checkNow() } }
-                    .disabled(updater.checking)
-                    .help("Ask GitHub once for the latest version, now (also with the daily check off)")
-                if updater.checking {
-                    ProgressView().controlSize(.mini)
-                } else if let result = updater.checkResult {
-                    Text(result).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                }
-                Spacer(minLength: 0)
+        HStack(spacing: 8) {
+            if updater.checking {
+                ProgressView().controlSize(.mini)
+            } else if let result = updater.checkResult {
+                Text(result).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
-            HStack(spacing: 8) {
-                Toggle("Notify when signed out", isOn: $notifySignedOut)
-                    .toggleStyle(.checkbox)
-                    .help("A notification when Claude Code's login can't be renewed and you need to sign in again, "
-                          + "with a Sign in… button. Once per sign-out.")
-                if let note = Install.loginNote {
-                    Text(note).foregroundStyle(.secondary)
-                } else if !Install.byHomebrew {
-                    Toggle("Open at login", isOn: $openAtLogin)
-                        .toggleStyle(.checkbox)
-                        .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
-                }
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }.help("Quit Usage Meter (⌘Q)")
-            }
+            Spacer()
+            Button("Quit") { NSApp.terminate(nil) }.help("Quit Usage Meter (⌘Q)")
         }
         .font(.system(size: 11))
         .controlSize(.small)
@@ -907,4 +1135,12 @@ extension UsagePanel {
         let room = Self.screenHeight - 24 - rest
         return settingsNatural == 0 ? 0 : max(min(settingsNatural, room), min(settingsNatural, 160))
     }
+}
+
+/// One ready-made look in a Look menu: its name, its preview drawn with your numbers, and what picking it sets.
+struct LookPreset {
+    let name: String
+    let image: NSImage?
+    let selected: Bool
+    let apply: () -> Void
 }

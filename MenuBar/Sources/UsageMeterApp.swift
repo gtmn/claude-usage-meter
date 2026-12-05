@@ -20,6 +20,8 @@ struct UsageMeterApp: App {
         }
         MenuBarImage.ExtraShow.migrate(.standard)
         MenuBarImage.ExtraLook.migrate(.standard)
+        MenuBarImage.ExtraPreset.migrate(.standard)
+        MenuBarImage.ExtraValue.migrate(.standard)
     }
 
     var body: some Scene {
@@ -159,6 +161,9 @@ enum PreviewRenderer {
             WindowRow.timeUsedKey: a.contains("timeused"),
             MenuBarImage.ModelWeekShow.key: previewArg("fableshow=", a) ?? "used",
             UsagePanel.closedSectionsKey: previewArg("closed=", a) ?? "",
+            MenuBarSettings.customiseKey: previewArg("customise=", a) ?? "",
+            MenuBarImage.ExtraValue.projectionKey: a.contains("extraprojon"),
+            MenuBarImage.ExtraLook.labelsKey: previewArg("extralabels=", a) ?? (a.contains("nolabels") ? "off" : "words"),
             ExtraUsageView.placeKey: previewArg("charts=", a) ?? "separate",
             ExtraUsageView.showsKey: previewArg("shows=", a) ?? "used",
             ExtraUsageView.unitKey: previewArg("unit=", a) ?? "auto",
@@ -293,9 +298,12 @@ enum PreviewRenderer {
             number: previewArg("extranumber=", args) ?? (options.percent ? options.budgetAs.rawValue : "off"),
             projection: previewArg("extraprojection=", args) ?? options.projection.rawValue,
             ahead: previewArg("extraahead=", args) ?? (options.ahead ? options.aheadAs.rawValue : "off"),
-            pace: previewArg("extrapace=", args).map { $0 != "off" } ?? options.pace)
+            pace: previewArg("extrapace=", args).map { $0 != "off" } ?? options.pace,
+            labels: previewArg("extralabels=", args) ?? (options.labels ? "words" : "off"),
+            projectionOn: args.contains("extraprojon"))
         guard let item = MenuBarImage.item(style: style, rows: model.menuBarRows(),
-                                           rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left")), options: options,
+                                           rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left"), also: previewArg("extraprojection=", args) ?? "off",
+                                                                 projectionOn: args.contains("extraprojon")), options: options,
                                            extraStyle: MenuBarImage.ExtraLook.style(saved: previewArg("extrastyle=", args) ?? "same", main: style),
                                            extraOptions: extraOptions)
         else { return nil }

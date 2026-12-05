@@ -75,5 +75,43 @@ check("Fable Off: hidden; Always: shown", !Fable.off.shows(fable5, in: withWeek)
 check("without a 7 d week Fable is the week: always shown", Fable.off.shows(fable0, in: onlyFable))
 check("other windows always shown", Fable.off.shows(week7, in: withWeek))
 
+// Extra item's Also show: Off, the other count, or the projection (both draw in the projection's place).
+check("Also show: other kept, projection values as before", Look.also(saved: "other") == "other" && Look.also(saved: "on") == "on" && Look.also(saved: "") == "off")
+check("Also show other turns the projection column on", Look.options(MenuBarImage.Options(), number: "amount", projection: "other", ahead: "off", pace: true).projection == .on)
+
+// Looks: the settings each sets are recognised again; anything else is Custom.
+typealias UL = MenuBarImage.UsageLook
+check("usage looks round-trip", UL.allCases.allSatisfy { UL.matching(style: $0.style, percent: $0.percent, projection: $0.projection, labels: $0.labels, budget: false, palette: $0.palette ?? .colour) == $0 })
+check("projection + alert dot needs Alerts", UL.matching(style: .dots, percent: false, projection: true, labels: false, budget: false, palette: .colour) == nil)
+check("number off: Custom", UL.matching(style: .bars, percent: false, projection: false, labels: true, budget: false) == nil)
+check("a budget ignores labels", UL.matching(style: .bars, percent: true, projection: false, labels: false, budget: true) == .bars)
+typealias EP = MenuBarImage.ExtraPreset
+check("extra presets round-trip", EP.allCases.allSatisfy { EP.matching(show: $0.show, style: $0.style, value: $0.value, projectionOn: $0.projectionOn) == $0 })
+typealias EV = MenuBarImage.ExtraValue
+check("values round-trip through Counts, Number and Also show", EV.allCases.allSatisfy { EV.from(counts: $0.counts, numberOn: $0.numberOn, also: $0.also) == $0 })
+check("fraction with a bar and projection: named, not Custom",
+      EP.describe(show: .used, style: "bars", main: .bars, value: .fraction, projectionOn: true) == "Fraction · Bar · projection")
+let projDefaults = UserDefaults(suiteName: "local.usagemeter.tests.proj")!
+projDefaults.removePersistentDomain(forName: "local.usagemeter.tests.proj")
+projDefaults.set("on", forKey: Look.projectionKey); EV.migrate(projDefaults)
+check("migrate: Also show Projection becomes its own switch", projDefaults.bool(forKey: EV.projectionKey) && projDefaults.string(forKey: Look.projectionKey) == "off")
+projDefaults.removePersistentDomain(forName: "local.usagemeter.tests.proj")
+// Without labels, used and left become ● and ○; a projection keeps its word.
+check("labels off: the amounts alone", MenuBarImage.marked("$12 used", labels: false) == "$12" && MenuBarImage.marked("$38 left", labels: false) == "$38")
+check("labels on: words stay", MenuBarImage.marked("$12 used", labels: true) == "$12 used")
+check("labels off: the fraction's limit word goes too", MenuBarImage.marked("$50 limit", labels: false) == "$50")
+check("Also show Limit kept", Look.also(saved: "limit") == "limit")
+check("the extra item's own Labels", !Look.options(MenuBarImage.Options(), number: "amount", projection: "limit", ahead: "off", pace: true, labels: "off").labels)
+check("extra Off whatever else", EP.matching(show: .off, style: "same", value: .none, projectionOn: true) == .off)
+// Counts and Unit become shared: the menu bar's choices win.
+let shared = UserDefaults(suiteName: "local.usagemeter.tests.shared")!
+shared.removePersistentDomain(forName: "local.usagemeter.tests.shared")
+shared.set("left", forKey: MenuBarImage.ExtraShow.countsKey); shared.set("amount", forKey: Look.numberKey); shared.set("percent", forKey: "extraUsageUnit")
+EP.migrate(shared)
+check("migrate: chart counts and unit follow the menu bar", shared.string(forKey: "extraUsageShows") == "left" && shared.string(forKey: "extraUsageUnit") == "money")
+shared.set("percent", forKey: Look.numberKey); EP.migrate(shared)
+check("migrate: only once", shared.string(forKey: "extraUsageUnit") == "money")
+shared.removePersistentDomain(forName: "local.usagemeter.tests.shared")
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

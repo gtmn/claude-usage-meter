@@ -692,9 +692,29 @@ extension UsageModel {
     var savedAt: Date? { showingSaved ? snapshot?.capturedAt : nil }
 
     /// The menu bar's extra-usage item on a Pro/Max account, when it has extra usage turned on.
-    func extraRow(now: Date = Date(), left: Bool = false) -> MenuBarImage.Row? {
+    /// `also`: the extra item's Also show (`ExtraLook.also`); "other" puts the other count (what's
+    /// left, or with `left` what's used) where the projection would go: "$12 · $38 left".
+    func extraRow(now: Date = Date(), left: Bool = false, also: String = "off", projectionOn: Bool = false) -> MenuBarImage.Row? {
         guard let s = snapshot, let w = s.extraUsage else { return nil }
-        return MenuBarImage.Row(w, label: "$", now: now, asOf: savedAt, left: left)
+        var row = MenuBarImage.Row(w, label: "$", now: now, asOf: savedAt, left: left)
+        // A pair or a fraction keeps the projection for beside it (`trailing…`).
+        if projectionOn, ["other", "limit"].contains(MenuBarImage.ExtraLook.also(saved: also)) {
+            row.trailingAmount = row.projectedAmount; row.trailingPercent = row.projectedPercent
+        }
+        // Limit: the amount over its limit, a real fraction ("$12" over "$50"); in % the share alone.
+        if MenuBarImage.ExtraLook.also(saved: also) == "limit", let spend = w.spend {
+            // With Labels on: "$12 used" over "$50 limit"; Labels off drops the words (`MenuBarImage.marked`).
+            row.projectedAmount = MenuBarImage.overLine + spend.limit.wholeUnits + " limit"
+            row.projectedPercent = nil
+            row.usedWord = true
+        }
+        if MenuBarImage.ExtraLook.also(saved: also) == "other", let spend = w.spend {
+            row.usedWord = !left
+            row.pairWords = true
+            row.projectedAmount = left ? spend.used.wholeUnits + " used" : spend.remaining.wholeUnits + " left"
+            row.projectedPercent = left ? String(format: "%.0f%% used", w.percent) : String(format: "%.0f%% left", max(100 - w.percent, 0))
+        }
+        return row
     }
 
     /// The Compact style's rings, outer first: the budget alone on an Enterprise/Team seat;

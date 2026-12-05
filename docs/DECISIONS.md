@@ -78,6 +78,56 @@ options that were ruled out, so they aren't tried again.
   monthly limit (`$37 left`, `→$10 left`), like the chart's Left but its own setting (the menu bar's
   settings are in the settings, the chart's in its View menu). The fill shows what's left, like a
   battery; the colour still follows what's used, as for every limit, so a nearly empty bar is red.
+- **Both projections in Day, Week and Month** (2026-12-05). Each view drew one dashed projection (Day
+  the session's, Week the week's, Month extra usage's), so whether the other limit runs out meant
+  switching views. Now the others are drawn beside it in their own colour, each as its own series
+  (sharing one, Charts joined them into one line). The hover still follows the view's own. In Week
+  the session's projection is minutes wide, so instead of a line its end label carries it: `5h 57% → 65%`
+  (to 5, as its own label); Day keeps the line too.
+- **Extra usage customised by Value, Indicator and Projection** (2026-12-05). Counts, Number and Also
+  show (Left, Limit or Projection, one of them) made combinations impossible (a fraction with its
+  projection) or turned a look into "Custom" after one change. Now: Value (Used, Left, Used · left,
+  Left · used, Fraction, None: the text), Indicator (any), Projection (On or Off, beside any value) and
+  Labels. Saved in the same keys (Counts, Number, Also show), Projection on its own
+  (`menuBarExtraProjectionOn`, Also show's "on" moved there once). Settings no look makes are named
+  by what they are ("Fraction · Bar · projection"). Counts left the popup: Value says which comes
+  first, and the chart follows it.
+- **Extra usage: a fraction, its own Labels, one meaning for the projection** (2026-12-05). ● and ○ for
+  spent and left needed learning, and Harvey balls filled to each share read the wrong way round once
+  more is spent than left. A fraction says both at once: spent over the limit, `$12` over `$50` with a
+  hairline (Also show: Limit, the Fraction look; in % the share alone, since 24% over 100% says
+  nothing). The extra item has its own Labels (Words or Off): it followed the 5h/7d item's, so a look
+  without labels there took its words too. Its projection is always what's spent by the reset, or
+  when it runs out ("out 16 Dec"): with Counts Left it read "→$5 left" under "$35 left", which looked
+  like a contradiction.
+- **Looks pick from pictures; ● and ○ without labels** (2026-12-05) — the symbols were replaced the same day (above). A macOS menu shows names but not
+  reliably pictures, so the look list is a popover of rows, each drawn with the user's numbers. New
+  looks: Projection + alert dot (Number off, Projection on, Dots, Alerts: the only look that sets
+  Colours, since its dot needs Alerts), and Used · left / Left · used, which set Counts (what comes
+  first). With two values both carry their word ("$12 used", "$38 left"); with Labels off a symbol
+  instead, ● spent (filled, like the spent part of a ring) and ○ left, one character as the projection's
+  arrow is. A projection keeps its word ("→$10 left").
+- **One row per menu bar item: preview, look menu, Customise…** (2026-12-05). The grid of look tiles
+  showed every look all the time, though one is picked once and then mostly looked at. Now each item
+  is one row: how it looks now, a menu of the looks (each drawn with the user's numbers) and
+  Customise… (a popover with every switch). The groups are a row or two each, so they no longer
+  fold. The app's own switches (update check, signed-out notice, open at login) moved to a ⋯ menu in
+  the header: set once, they took two rows for good.
+- **Settings start with looks, the switches under Customise** (2026-12-05). About 20 switches built a
+  tiny menu bar item without showing it; tidying them (aligned widths, a "More" fold) still left the
+  user to imagine the result. Now each menu bar group starts with previews drawn with the user's own
+  numbers (`MenuBarImage.item`, as in the menu bar): one click sets Indicator, Number, Projection and
+  Labels (Usage) or Show, Indicator, Number and Also show (Extra usage). The switches stay under
+  Customise…, in a popover per group (folded in place they still made the popup grow and shrink); a combination no look makes shows as a Custom tile with the user's own item.
+  Extra usage's Counts and Unit became one setting for its item and its chart (they could disagree:
+  Left in the menu bar, Used in the chart, or an Amount item beside a % chart); on the first start of
+  0.2.5 the menu bar's choices win (`ExtraPreset.migrate`). The chart keeps room for end labels only
+  when a line ends in its last 20%: mid-week the labels sit inside, and the room was an uneven margin.
+- **Extra usage in menu bar: Also show, not only Projection** (2026-12-04). The second value after its
+  number was the projection or nothing, so used and left couldn't show together. Also show: Off, Left
+  (Used when Counts is Left) or Projection, one value in the projection's place, saved under the
+  projection's key (`menuBarExtraProjection`: "off", "other", "on"), so a saved Projection On stays.
+  One value, not several: a third would make the item too wide beside the 5h/7d one.
 - **Extra usage projected from the hours at 100%** (2026-12-04). An even pace over the month made a
   burst look like a steady rate: a sum spent on two days with the week full projected to several times
   that for the month, and the early-burst rule (more than 15% used in the first 15%) made it worse. Extra usage

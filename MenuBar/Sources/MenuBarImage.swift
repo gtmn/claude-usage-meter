@@ -54,6 +54,12 @@ enum MenuBarImage {
         var countsDown = false
         /// A $ limit used up: "out" in the number's place (in red, as at 100%).
         var out = false
+        /// The number says "used" too ("$12 used"), when "left" follows it (Also show: Left).
+        var usedWord = false
+        /// The projection after a pair or a fraction (Value + Projection), on the first line's right.
+        var trailingAmount: String? = nil, trailingPercent: String? = nil
+        /// Two amounts, each with its word ("29% used" over "71% left"): they say what they are, so no "$" label.
+        var pairWords = false
 
         /// One limit's row: everything its colour and text need. Shared by the menu bar and the
         /// popup's bars, so both always show the same colour. `asOf`: when saved numbers were
@@ -76,9 +82,13 @@ enum MenuBarImage {
                 expected = expected.map { 100 - $0 }
                 amount = Money(minor: max(spend.limit.minor - spend.used.minor, 0), exponent: spend.limit.exponent,
                                currency: spend.limit.currency).wholeUnits + " left"
-                let shown = w.menuBarProjectedShare(now: now, asOf: asOf).map { max(100 - $0, 0) }
-                projectedPercent = shown.map { String(format: "→%.0f%% left", $0) }
-                projectedAmount = shown.map { "→" + spend.approx(percent: $0, grouping: false) + " left" }
+            }
+            // A $ limit heading past its limit: when it runs out ("out 16 Dec"), not "→140%". The
+            // projection is always what's spent by the reset, also when counting what's left.
+            if w.spend != nil, w.percent < 99.5, let hit = w.projectedLimitAt(now: min(asOf ?? now, now)),
+               let reset = w.resetsAt, hit < reset {
+                let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM"
+                projectedPercent = "out " + f.string(from: hit); projectedAmount = projectedPercent
             }
             if !(w.percent < 99.5) {
                 resetsInWhenFull = w.resetsAt.map { max($0.timeIntervalSince(now), 0) }
@@ -142,6 +152,105 @@ enum MenuBarImage {
         init(saved: String) { self = BudgetAs(rawValue: saved) ?? .percent }
     }
 
+    /// Settings → Usage in menu bar: ready-made looks, each one click for Indicator, Number, Projection
+    /// and Labels (Colours, Limits, When ahead and the pace tick stay as set). Shown as live previews.
+    enum UsageLook: String, CaseIterable {
+        case minimal, bars, rings, gauge, numbers, projectionDot
+        var name: String {
+            switch self {
+            case .minimal: "Minimal"; case .bars: "Bars"; case .rings: "Rings + projection"; case .gauge: "Gauge"
+            case .numbers: "Numbers"; case .projectionDot: "Projection + alert dot"
+            }
+        }
+        var style: Style {
+            switch self { case .minimal, .projectionDot: .dots; case .bars: .bars; case .rings: .compact; case .gauge: .icon; case .numbers: .text }
+        }
+        /// The number; off only for Projection + alert dot, where the projection takes its place.
+        var percent: Bool { self != .projectionDot }
+        var projection: Bool { self == .rings || self == .projectionDot }
+        var labels: Bool { self != .minimal && self != .projectionDot }
+        /// Colours a look needs: a dot only when ahead is Alerts. nil: leaves Colours as set.
+        var palette: Palette? { self == .projectionDot ? .alerts : nil }
+        /// The look these settings make, or nil (Custom). `budget`: no labels to compare.
+        static func matching(style: Style, percent: Bool, projection: Bool, labels: Bool, budget: Bool, palette: Palette = .colour) -> UsageLook? {
+            allCases.first { $0.style == style && $0.percent == percent && $0.projection == projection
+                && (budget || $0.labels == labels) && ($0.palette == nil || $0.palette == palette) }
+        }
+    }
+
+    /// Settings → Extra usage → Value: what its item's text shows. Saved as before, in Counts (which
+    /// comes first), Number (on or off) and Also show ("other": the second count, "limit": the fraction).
+    enum ExtraValue: String, CaseIterable {
+        case used, left, usedLeft, leftUsed, fraction, none
+        var name: String {
+            switch self {
+            case .used: "Used"; case .left: "Left"; case .usedLeft: "Used · left"; case .leftUsed: "Left · used"
+            case .fraction: "Fraction"; case .none: "None"
+            }
+        }
+        var counts: String { self == .left || self == .leftUsed ? "left" : "used" }
+        var also: String { self == .usedLeft || self == .leftUsed ? "other" : self == .fraction ? "limit" : "off" }
+        var numberOn: Bool { self != .none }
+        static func from(counts: String, numberOn: Bool, also: String) -> ExtraValue {
+            guard numberOn else { return .none }
+            switch also {
+            case "other": return counts == "left" ? .leftUsed : .usedLeft
+            case "limit": return .fraction
+            default: return counts == "left" ? .left : .used
+            }
+        }
+        /// Projection On, its own switch since 0.2.5 (before, one of Also show's choices).
+        static let projectionKey = "menuBarExtraProjectionOn"
+        static func migrate(_ d: UserDefaults) {
+            guard d.object(forKey: projectionKey) == nil else { return }
+            let on = d.string(forKey: ExtraLook.projectionKey) == "on"
+            d.set(on, forKey: projectionKey)
+            if on { d.set("off", forKey: ExtraLook.projectionKey) }
+        }
+    }
+
+    /// Settings → Extra usage: ready-made looks for its item: Show, Indicator, Number on and Also show.
+    enum ExtraPreset: String, CaseIterable {
+        case amount, usedLeft, leftUsed, fraction, ring, projection, atRisk, off
+        var name: String {
+            switch self {
+            case .amount: "Number"; case .usedLeft: "Used · left"; case .leftUsed: "Left · used"; case .fraction: "Fraction"; case .ring: "Ring"
+            case .projection: "With projection"; case .atRisk: "When at risk"; case .off: "Off"
+            }
+        }
+        var value: ExtraValue {
+            switch self {
+            case .usedLeft: .usedLeft; case .leftUsed: .leftUsed; case .fraction: .fraction; default: .used
+            }
+        }
+        var show: ExtraShow { self == .off ? .off : self == .atRisk ? .risk : .used }
+        var style: String { self == .ring ? Style.compact.rawValue : Style.text.rawValue }
+        var projectionOn: Bool { self == .projection }
+        static func matching(show: ExtraShow, style: String, value: ExtraValue, projectionOn: Bool) -> ExtraPreset? {
+            if show == .off { return .off }
+            return allCases.first { $0 != .off && ($0.show == .risk) == (show == .risk) && $0.style == style
+                && $0.value == value && $0.projectionOn == projectionOn }
+        }
+        /// The name for settings no look makes: what it shows, then its extras ("Fraction · Bar · projection").
+        static func describe(show: ExtraShow, style: String, main: Style, value: ExtraValue, projectionOn: Bool) -> String {
+            if show == .off { return "Off" }
+            let indicator = ExtraLook.style(saved: style, main: main)
+            return ([value.name] + (indicator == .text ? [] : [indicator.name(single: true)])
+                    + (projectionOn ? ["projection"] : []) + (show == .risk ? ["at risk"] : [])).joined(separator: " · ")
+        }
+        /// Counts and Unit are one setting for the menu bar item and the chart since 0.2.5: before, the
+        /// chart had its own. The menu bar's win (a Number set to Amount makes the chart $ too).
+        static let sharedKey = "extraSharedChoices"
+        static func migrate(_ d: UserDefaults) {
+            guard !d.bool(forKey: sharedKey) else { return }
+            d.set(true, forKey: sharedKey)
+            if let counts = d.string(forKey: ExtraShow.countsKey) { d.set(counts, forKey: "extraUsageShows") }
+            if let number = d.string(forKey: ExtraLook.numberKey), number != "off" {
+                d.set(number == "amount" ? "money" : "percent", forKey: "extraUsageUnit")
+            }
+        }
+    }
+
     /// Settings → Bars and graphs → Fable (a model's own weekly limit): its bar in the popup and its
     /// line in the 5h/7d chart, Always, When used (above 0%; the line: used in the period shown) or Off.
     /// Without a 7 d week, a model's week is the week itself, so it always shows.
@@ -200,11 +309,19 @@ enum MenuBarImage {
         static func number(saved: String) -> String { saved == "off" ? "off" : BudgetAs(saved: saved).rawValue }
         static func ahead(saved: String) -> String { saved == "off" ? "off" : AheadAs(saved: saved).rawValue }
         /// The limits' options with the extra item's number, projection, When ahead and pace tick.
-        static func options(_ main: Options, number: String, projection: String, ahead: String, pace: Bool) -> Options {
+        /// Also show, after the number (saved under the projection's key): "off", "on" (the projection)
+        /// or "other" (Left with Counts Used, Used with Counts Left), in the projection's place.
+        static func also(saved: String) -> String { saved == "other" || saved == "limit" ? saved : Projection(saved: saved).rawValue }
+        /// The extra item's own Labels: "words" ("$" and "used" / "left") or "off" (amounts alone).
+        static let labelsKey = "menuBarExtraLabels"
+        static func options(_ main: Options, number: String, projection: String, ahead: String, pace: Bool, labels: String? = nil,
+                            projectionOn: Bool = false) -> Options {
             var o = main
+            if let labels { o.labels = labels != "off" }
+            defer { if projectionOn { o.projection = .on } }
             o.percent = Self.number(saved: number) != "off"
             o.budgetAs = BudgetAs(saved: number)
-            o.projection = Projection(saved: projection)
+            o.projection = Self.also(saved: projection) == "off" ? .off : .on
             o.ahead = Self.ahead(saved: ahead) != "off"
             o.aheadAs = AheadAs(saved: ahead)
             o.pace = pace
@@ -351,7 +468,7 @@ enum MenuBarImage {
 
     /// The amount carries its currency, so the "$" label beside it would only repeat it.
     private static func showsLabel(_ row: Row, _ o: Options) -> Bool {
-        o.labels && !((o.percent || o.projection == .on) && showsAmount(row, o))
+        o.labels && !row.pairWords && !((o.percent || o.projection == .on) && showsAmount(row, o))
     }
 
     /// The projection as shown, in the number's unit; empty when off or there's none.
@@ -365,6 +482,8 @@ enum MenuBarImage {
         let minutes = (row.duration ?? 0) <= 5 * 3600     // minutes only for the 5 h session
         if row.out {
             // Used up: "out" says it all; nothing is ahead of anything any more.
+        } else if o.projection != .off, let t = showsAmount(row, o) ? row.trailingAmount : row.trailingPercent {
+            ahead = t   // a projection beside a pair or a fraction takes When ahead's place
         } else if o.ahead, o.aheadAs != .points, let wait = row.resetsInWhenFull {
             // At 100% there's no time left to count down: how long until it resets instead. The
             // reset time is known, so the session gets hours and minutes ("1h 10m"), not a rounded hour.
@@ -376,14 +495,35 @@ enum MenuBarImage {
             case .early: ahead = row.runsOutEarly.map { span($0, minutes: minutes) + " early" } ?? ""
             }
         }
-        let number = row.out ? "out" : showsAmount(row, o) ? row.amount! : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : "")
+        let raw = row.out ? "out" : showsAmount(row, o) ? row.amount! + (row.usedWord ? " used" : "")
+            : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : row.usedWord ? " used" : "")
+        let number = marked(raw, labels: o.labels)
         let labelCell = label && showsLabel(row, o) ? row.label : ""
-        let projected = projection(row, o)
+        let projected = marked(projection(row, o), labels: o.labels)
         // Number off: the projection in the number's own column, and the plain number until there
         // is one, so rows line up and the item never goes without text early in a window.
         if o.projection == .on, !o.percent { return [labelCell, projected.isEmpty ? number : projected, "", ahead] }
         return [labelCell, o.percent ? number : "", projected, ahead]
     }
+
+    /// Without labels, "used" and "left" go too: the amounts alone ("$12 used" → "$12").
+    static func marked(_ s: String, labels: Bool) -> String {
+        guard !labels else { return s }
+        if s.hasSuffix(" used") || s.hasSuffix(" left") { return String(s.dropLast(5)) }
+        if s.hasSuffix(" limit") { return String(s.dropLast(6)) }
+        return s
+    }
+
+    /// Two amounts stacked in the number's column ("$14 used" over "$35 left", "$12" over "$50"):
+    /// aligned on the left, so the "$" signs line up, not the ends of the words.
+    static func stackedMoney(_ rows: [[String]]) -> Bool {
+        rows.count == 2 && rows[1].first == "" && rows.allSatisfy { r in
+            r.count > 1 && (r[1].contains("$") || r[1].hasSuffix(" used") || r[1].hasSuffix(" left") || r[1].hasSuffix(" limit"))
+        }
+    }
+
+    /// Marks a cell drawn with a hairline above it: the limit under the amount, a real fraction.
+    static let overLine = "\u{2063}"
 
     /// One bar or ring with its number and the projection beside it: the projection on a second line
     /// under the number, stacked like two rows, since one row has no room for both (a ring's single
@@ -449,7 +589,17 @@ enum MenuBarImage {
             for (c, text) in rows[i].enumerated() {
                 let attrs: [NSAttributedString.Key: Any] = [.font: fonts[c], .foregroundColor: color]
                 let w = text.size(withAttributes: attrs).width
-                text.draw(at: NSPoint(x: leftAligned[c] ? left : left + widths[c] - w, y: y), withAttributes: attrs)
+                let x0 = leftAligned[c] ? left : left + widths[c] - w
+                if (text as String).hasPrefix(MenuBarImage.overLine) {
+                    let shown = String((text as String).dropFirst()) as NSString
+                    let sw = shown.size(withAttributes: attrs).width
+                    shown.draw(at: NSPoint(x: leftAligned[c] ? left : left + widths[c] - sw, y: y), withAttributes: attrs)
+                    color.withAlphaComponent(0.7).setFill()
+                    NSRect(x: leftAligned[c] ? left : left + widths[c] - sw, y: y + fonts[c].ascender - fonts[c].descender - 0.5,
+                           width: sw, height: 1).fill()
+                } else {
+                    text.draw(at: NSPoint(x: x0, y: y), withAttributes: attrs)
+                }
                 left += widths[c] + Self.gap
             }
         }
@@ -473,7 +623,7 @@ enum MenuBarImage {
         let labelWidth = ceil(labelled.map { ($0.label as NSString).size(withAttributes: measure).width }.max() ?? 0)
         let barX = labelled.isEmpty ? 0 : labelWidth + 3
         let textRows = lines(rows.map { cells($0, o, label: false) }, o)
-        let columns = Columns(textRows, leftAligned: [true, false, false, false], fonts: Columns.fonts(size: font.pointSize))
+        let columns = Columns(textRows, leftAligned: [true, Self.stackedMoney(textRows), false, false], fonts: Columns.fonts(size: font.pointSize))
         let textX = barX + barWidth + 3
         let size = NSSize(width: columns.width > 0 ? textX + columns.width : barX + barWidth, height: height)
         let firstRowBottom = (height + rowHeight * CGFloat(rows.count)) / 2 - rowHeight
@@ -598,7 +748,7 @@ enum MenuBarImage {
         if showsGauge, noValues { textRows = textRows.map { _ in ["", "", "", ""] } }
         let small = textRows.count > 1
         let fonts = Columns.fonts(size: small ? 9 : 11, weight: compactWeight(stacked: small))
-        let columns = Columns(textRows, leftAligned: [true, false, false, false], fonts: fonts)
+        let columns = Columns(textRows, leftAligned: [true, Self.stackedMoney(textRows), false, false], fonts: fonts)
         let dot: CGFloat = small ? 4 : 5
         // Alone (no text beside it) at the single-line size: the full menu bar height looked too big.
         let glyphSize: CGFloat = columns.width == 0 ? 14 : small ? 15 : 14
@@ -680,7 +830,7 @@ enum MenuBarImage {
         let small = textRows.count > 1
         let fonts = Columns.fonts(size: small ? 9 : 11, weight: compactWeight(stacked: small))
         let numberFont = fonts[1]
-        let columns = Columns(textRows, leftAligned: [true, false, false, false], fonts: fonts)
+        let columns = Columns(textRows, leftAligned: [true, Self.stackedMoney(textRows), false, false], fonts: fonts)
         let diameter: CGFloat = stacked ? 17 : 15, line: CGFloat = stacked ? 2.3 : 2.7
         let ringGap: CGFloat = 1
         let textGap: CGFloat = columns.width > 0 ? 3 : 0
