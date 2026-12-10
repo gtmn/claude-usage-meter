@@ -21,6 +21,7 @@ struct MenuBarLabel: View {
     @AppStorage(MenuBarImage.ExtraLook.aheadKey) private var extraAhead = MenuBarImage.AheadAs.points.rawValue
     @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
     @AppStorage(MenuBarImage.ExtraLook.labelsKey) private var extraLabels = "words"
+    @AppStorage(MenuBarImage.ExtraLook.usedUpKey) private var extraUsedUp = "out"
     @AppStorage(MenuBarImage.ExtraValue.projectionKey) private var extraProjectionOn = false
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
@@ -42,7 +43,7 @@ struct MenuBarLabel: View {
                                              extraStyle: MenuBarImage.ExtraLook.style(saved: extraStyle, main: mainStyle),
                                              extraOptions: MenuBarImage.ExtraLook.options(options, number: extraNumber, projection: extraProjection,
                                                                                           ahead: extraAhead, pace: extraPace, labels: extraLabels,
-                                                                                          projectionOn: extraProjectionOn)) {
+                                                                                          projectionOn: extraProjectionOn, usedUp: extraUsedUp)) {
                 // Old numbers (signed out, or no fetch working) are faded inside `item`.
                 Image(nsImage: image)
             } else {
@@ -73,6 +74,7 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.ExtraLook.aheadKey) private var extraAhead = MenuBarImage.AheadAs.points.rawValue
     @AppStorage(MenuBarImage.ExtraLook.paceKey) private var extraPace = true
     @AppStorage(MenuBarImage.ExtraLook.labelsKey) private var extraLabels = "words"
+    @AppStorage(MenuBarImage.ExtraLook.usedUpKey) private var extraUsedUp = "out"
     @AppStorage(MenuBarImage.ExtraValue.projectionKey) private var extraProjectionOn = false
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
@@ -294,6 +296,12 @@ struct MenuBarSettings: View {
                 + "Its own, apart from the 5h and 7d item's Labels.") {
                 ModeSwitch(mode: Binding(get: { extraLabels == "off" ? "off" : "words" }, set: { extraLabels = $0 }),
                            options: [("words", "Words"), ("off", "Off")])
+            }
+            let symbol = currencySymbol(model.snapshot?.extraUsage?.spend?.limit.currency ?? "USD")
+            row("Used up", help: "What it shows once its monthly limit is spent, until the reset: the word out, "
+                + "or \(symbol)0 or \(symbol)– (nothing left). In % the number itself shows instead of \(symbol)0 or \(symbol)–.") {
+                ModeSwitch(mode: Binding(get: { MenuBarImage.ExtraLook.usedUp(saved: extraUsedUp) }, set: { extraUsedUp = $0 }),
+                           options: [("out", "out"), ("zero", symbol + "0"), ("dash", symbol + "–")])
             }
             row("When ahead", help: "Once it's 15+ points ahead of spending its monthly limit evenly over the month. "
                 + "Extra usage only grows once a session or weekly limit runs out, so it's mostly far below that pace, then jumps.") {
@@ -550,7 +558,7 @@ struct MenuBarSettings: View {
                             value: MenuBarImage.ExtraValue, projectionOn: Bool) -> NSImage? {
         guard let row = model.extraRow(left: value.counts == "left", also: value.also, projectionOn: projectionOn) else { return nil }
         let o = MenuBarImage.ExtraLook.options(base, number: value.numberOn ? unitNumber : "off", projection: value.also,
-                                               ahead: extraAhead, pace: extraPace, labels: extraLabels, projectionOn: projectionOn)
+                                               ahead: extraAhead, pace: extraPace, labels: extraLabels, projectionOn: projectionOn, usedUp: extraUsedUp)
         let st = MenuBarImage.ExtraLook.style(saved: style, main: main)
         return MenuBarImage.item(style: st, rows: [row], rings: [row], extra: nil, options: o)
     }

@@ -164,6 +164,7 @@ enum PreviewRenderer {
             MenuBarSettings.customiseKey: previewArg("customise=", a) ?? "",
             MenuBarImage.ExtraValue.projectionKey: a.contains("extraprojon"),
             MenuBarImage.ExtraLook.labelsKey: previewArg("extralabels=", a) ?? (a.contains("nolabels") ? "off" : "words"),
+            MenuBarImage.ExtraLook.usedUpKey: previewArg("extrausedup=", a) ?? "out",
             ExtraUsageView.placeKey: previewArg("charts=", a) ?? "separate",
             ExtraUsageView.showsKey: previewArg("shows=", a) ?? "used",
             ExtraUsageView.unitKey: previewArg("unit=", a) ?? "auto",
@@ -300,7 +301,7 @@ enum PreviewRenderer {
             ahead: previewArg("extraahead=", args) ?? (options.ahead ? options.aheadAs.rawValue : "off"),
             pace: previewArg("extrapace=", args).map { $0 != "off" } ?? options.pace,
             labels: previewArg("extralabels=", args) ?? (options.labels ? "words" : "off"),
-            projectionOn: args.contains("extraprojon"))
+            projectionOn: args.contains("extraprojon"), usedUp: previewArg("extrausedup=", args) ?? "out")
         guard let item = MenuBarImage.item(style: style, rows: model.menuBarRows(),
                                            rings: model.compactRings(), extra: model.extraRow(left: args.contains("extracounts=left"), also: previewArg("extraprojection=", args) ?? "off",
                                                                  projectionOn: args.contains("extraprojon")), options: options,

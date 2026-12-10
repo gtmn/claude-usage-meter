@@ -125,10 +125,11 @@ options that were ruled out, so they aren't tried again.
   0.2.5 the menu bar's choices win (`ExtraPreset.migrate`). The chart keeps room for end labels only
   when a line ends in its last 20%: mid-week the labels sit inside, and the room was an uneven margin
   (no room at all since 2026-12-10, see "The chart's plot runs to the right edge" under Popup).
-- **Used up without labels: `$–`, not "out"** (2026-12-10). The extra usage item's Labels Off means
-  amounts alone, and "out" was the one word left. With Labels Off a used-up limit shows its currency
-  and a dash; in % the number itself (100%, or 0% left). With Words, and on a budget's own item
-  (which has no Labels setting), it stays "out": nothing changes for settings never touched.
+- **Used up: out, `$0` or `$–`** (2026-12-10), a switch in the extra usage item's Customise. "out" stays
+  the default, so nothing changes for settings never touched. In % both other choices show the number
+  itself (100%, or 0% left). `$0` reads as "nothing left" also with Value Used, where the amount used
+  isn't zero. First tied to Labels Off (`$–` there, the same day): a switch of its own lets words and
+  the used-up text be chosen apart. A budget's own item always says "out".
 - **Extra usage in menu bar: Also show, not only Projection** (2026-12-04). The second value after its
   number was the projection or nothing, so used and left couldn't show together. Also show: Off, Left
   (Used when Counts is Left) or Projection, one value in the projection's place, saved under the

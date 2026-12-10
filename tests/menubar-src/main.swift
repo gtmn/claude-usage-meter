@@ -99,15 +99,16 @@ check("labels on: words stay", MenuBarImage.marked("$12 used", labels: true) == 
 check("labels off: the fraction's limit word goes too", MenuBarImage.marked("$50 limit", labels: false) == "$50")
 check("Also show Limit kept", Look.also(saved: "limit") == "limit")
 check("the extra item's own Labels", !Look.options(MenuBarImage.Options(), number: "amount", projection: "limit", ahead: "off", pace: true, labels: "off").labels)
-// A used-up limit without labels: "$–" for an amount, the % for a %; "out" with words, and for any other item.
-func outText(labels: String?, number: String) -> String {
-    let o = Look.options(MenuBarImage.Options(), number: number, projection: "off", ahead: "off", pace: true, labels: labels)
+// A used-up limit, by the Used up setting: "out", "$0" or "$–" for an amount; the % for a %.
+func outText(_ usedUp: String, number: String = "amount", labels: String = "words") -> String {
+    let o = Look.options(MenuBarImage.Options(), number: number, projection: "off", ahead: "off", pace: true, labels: labels, usedUp: usedUp)
     return MenuBarImage.cells(MenuBarImage.Row(spent, label: "$", now: Date()), o, label: false)[1]
 }
-check("used up, labels off, $: the currency and a dash", outText(labels: "off", number: "amount") == "$–")
-check("used up, labels off, %: the % itself", outText(labels: "off", number: "percent") == "100%")
-check("used up, words: out", outText(labels: "words", number: "amount").hasSuffix("out"))
-check("used up, not the extra item's Labels: out", outText(labels: nil, number: "amount").hasSuffix("out"))
+check("used up: out by default, also from an unknown saved value", outText("out") == "out" && outText("") == "out")
+check("used up, $0", outText("zero") == "$0")
+check("used up, $–", outText("dash") == "$–")
+check("used up, a %: the % itself", outText("zero", number: "percent") == "100%" && outText("dash", number: "percent") == "100%")
+check("used up: Labels off alone keeps out", outText("out", labels: "off") == "out")
 check("extra Off whatever else", EP.matching(show: .off, style: "same", value: .none, projectionOn: true) == .off)
 // Counts and Unit become shared: the menu bar's choices win.
 let shared = UserDefaults(suiteName: "local.usagemeter.tests.shared")!

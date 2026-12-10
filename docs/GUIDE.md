@@ -234,10 +234,10 @@ Colours and Labels are the limits' item's, so the two still read as one. Its loo
 Left · used (these two set Counts too, which decides what comes first), Fraction (`$12` over `$50`,
 what's spent over its limit, right-aligned like the 5h/7d numbers), Ring, With projection, When at risk and Off. With two values both are
 labelled (`$12 used` / `$38 left`); its own **Labels** (Words or Off, apart from the 5h/7d item's)
-drops the words and the `$`, and a used-up limit then shows `$–` (in %, the % itself) where it says `out` otherwise. Its projection is always what's spent by the reset (`→$45`), or when it
+drops the words and the `$`. Its projection is always what's spent by the reset (`→$45`), or when it
 runs out (`out 16 Dec`). Under its row **Unit** (Used or Left) and **Unit**
 (% or $), for the item and its chart alike. Customise… has **Value** (Used, Left, Used · left, Left ·
-used, Fraction, None), **Indicator**, **Projection** (beside any value), **Labels**, When ahead and the
+used, Fraction, None), **Indicator**, **Projection** (beside any value), **Labels**, **Used up** (what it shows once the limit is spent: `out`, `$0` or `$–`; in % the number itself), When ahead and the
 pace tick; every combination works (a fraction with Labels on reads `$12 used` over `$50 limit`); the few that
 would show nothing, or two things in one place, are greyed out with why; one no look makes is named by what it is (`Fraction · Bar ·
 projection`). Further:

@@ -314,10 +314,14 @@ enum MenuBarImage {
         static func also(saved: String) -> String { saved == "other" || saved == "limit" ? saved : Projection(saved: saved).rawValue }
         /// The extra item's own Labels: "words" ("$" and "used" / "left") or "off" (amounts alone).
         static let labelsKey = "menuBarExtraLabels"
+        /// Used up: what the item shows once its monthly limit is spent: "out", "zero" ("$0") or "dash" ("$–").
+        static let usedUpKey = "menuBarExtraUsedUp"
+        static func usedUp(saved: String) -> String { saved == "zero" || saved == "dash" ? saved : "out" }
         static func options(_ main: Options, number: String, projection: String, ahead: String, pace: Bool, labels: String? = nil,
-                            projectionOn: Bool = false) -> Options {
+                            projectionOn: Bool = false, usedUp: String = "out") -> Options {
             var o = main
-            if let labels { o.labels = labels != "off"; o.outAsDash = labels == "off" }
+            if let labels { o.labels = labels != "off" }
+            o.usedUp = Self.usedUp(saved: usedUp)
             defer { if projectionOn { o.projection = .on } }
             o.percent = Self.number(saved: number) != "off"
             o.budgetAs = BudgetAs(saved: number)
@@ -381,9 +385,9 @@ enum MenuBarImage {
         /// The numbers are old (signed out of Claude Code, or no fetch has worked for a while): no pace
         /// colours, the item faded, and in Dots a red dot in place of the pace dots (see `item`).
         var stale = false
-        /// A $ limit used up shows "$–" (its currency and a dash), not the word "out": the extra usage
-        /// item with its Labels off, which means amounts alone.
-        var outAsDash = false
+        /// What a used-up $ limit shows in the number's place: "out", "zero" ("$0") or "dash" ("$–").
+        /// The extra usage item's Used up setting; any other item says "out".
+        var usedUp = "out"
         enum Key {
             static let labels = "menuBarShowLabels", percent = "menuBarShowPercent"
             static let pace = "menuBarShowPace", ahead = "menuBarShowAhead", aheadAs = "menuBarAheadAs"
@@ -498,9 +502,10 @@ enum MenuBarImage {
             case .early: ahead = row.runsOutEarly.map { span($0, minutes: minutes) + " early" } ?? ""
             }
         }
-        // Used up without labels: "$–" for an amount; a % says it already ("100%", or "0%" left).
-        let wordless = row.out && o.outAsDash
-        let raw = wordless && showsAmount(row, o) ? row.amount!.prefix { !$0.isNumber } + "–"
+        // Used up, by the Used up setting: "out", or "$0" / "$–" for an amount; a % says it already
+        // ("100%", or "0%" left).
+        let wordless = row.out && o.usedUp != "out"
+        let raw = wordless && showsAmount(row, o) ? row.amount!.prefix { !$0.isNumber } + (o.usedUp == "zero" ? "0" : "–")
             : row.out && !wordless ? "out" : showsAmount(row, o) ? row.amount! + (row.usedWord ? " used" : "")
             : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : row.usedWord ? " used" : "")
         let number = marked(raw, labels: o.labels)
