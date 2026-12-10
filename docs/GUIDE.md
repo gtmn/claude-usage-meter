@@ -278,7 +278,7 @@ the same until you change it.
 
 | Pro / Max | Enterprise / Team |
 |---|---|
-| <img src="screenshots/settings-pro-max.png" width="356" alt="Settings: Usage in menu bar as one row (the item as it looks now, a look menu, Customise…); Extra usage as one row with Counts Used or Left and Unit % or $ under it; Bars and graphs in popup: Fable Always, When used or Off, Extra usage Own chart or In limits, checkbox Time used under each bar"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
+| <img src="screenshots/settings-pro-max.png" width="356" alt="Settings: Usage in menu bar as one row (the item as it looks now, a look menu, Customise…); Extra usage as one row with Unit % or $ under it; Bars and graphs in popup: Fable Always, When used or Off, Extra usage Own chart or In limits, checkbox Time used under each bar"> | <img src="screenshots/settings-enterprise.png" width="356" alt="The same settings on a budget account: Number %, Amount or Off, Projection Off or On, no Limits or Extra usage rows, and only the Pace tick checkbox"> |
 
 **Updates.** With **Check for updates** on, a newer version shows under the popup's title, with
 what's new and an **Update** button that installs it the way your copy came. A Homebrew copy
