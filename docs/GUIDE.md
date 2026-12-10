@@ -42,7 +42,7 @@ the settings, how the app gets its data, installing, and the command-line reader
     45% · resets 20:09*, *Limit reached · resets tomorrow 04:59*, *Runs out Saturday morning, 8 h
     before Saturday's reset*, or only *Resets 20:09* (at 0%). A limit that resets with the one above
     says so (*resets with the week*: Fable's week and the all-models week). Hover for the full date.
-    **Time used under each bar** in the settings adds where the pace tick is (*· 62% of time*).
+    After it, where the pace tick is (*· 62% of time*); **Time used under each bar** in the settings turns that off.
 - **The budget's reset date** isn't part of the usage data. The app takes the real one from
   the [status-line snapshot](#optional-claude-code-status-line) when you've set that up (Claude Code
   passes it as `rate_limits.spend_limit`, along with the period: monthly, weekly or daily).
@@ -270,7 +270,7 @@ projection`). Further:
   chart. **When used** (the default) shows them only once it's above 0% this week (the line: where it
   was used in the day or week shown), **Always** also at 0%, **Off** never. Also on an account without
   a 7 d week (a session and Fable): the chart's week still runs from Fable's reset to its next.
-- **Time used under each bar**: how much of each limit's window has gone by (`· 62% of time`).
+- **Time used under each bar** (on by default): how much of each limit's window has gone by (`· 62% of time`).
 
 With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'
 Number and Projection, and before 0.2.2 their When ahead and Pace tick; each update copies them, so it looks

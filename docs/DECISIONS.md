@@ -123,7 +123,8 @@ options that were ruled out, so they aren't tried again.
   Extra usage's Counts and Unit became one setting for its item and its chart (they could disagree:
   Left in the menu bar, Used in the chart, or an Amount item beside a % chart); on the first start of
   0.2.5 the menu bar's choices win (`ExtraPreset.migrate`). The chart keeps room for end labels only
-  when a line ends in its last 20%: mid-week the labels sit inside, and the room was an uneven margin.
+  when a line ends in its last 20%: mid-week the labels sit inside, and the room was an uneven margin
+  (no room at all since 2026-12-10, see "The chart's plot runs to the right edge" under Popup).
 - **Extra usage in menu bar: Also show, not only Projection** (2026-12-04). The second value after its
   number was the projection or nothing, so used and left couldn't show together. Also show: Off, Left
   (Used when Counts is Left) or Projection, one value in the projection's place, saved under the
@@ -249,6 +250,15 @@ options that were ruled out, so they aren't tried again.
 
 ## Popup
 
+- **The chart's plot runs to the right edge** (2026-12-10). It kept 34 to 62 pt free on the right for the
+  end labels ("7d 95%") whenever a line ended in the last 20% of the period, which read as a chart
+  cut short, more so in a popup where the labels didn't show (seen once, not reproduced in renders:
+  only a hover hides them). Now the end labels show only while the lines end mid-way, where they sit
+  inside the plot; near the edge the rows above and the hover give the same numbers and the legend
+  names the lines. Ruled out: the labels left of the line ends (they land on the lines).
+- **Both look menus in one column** (2026-12-10): the previews of Usage in menu bar and Extra usage
+  took what each row's menu name left, so they ended at different places. The menus share the wider
+  name's width (up to 140 pt; a longer name keeps its own).
 - **One line under each bar** (2026-12-02): the outlook where it says something, then the reset
   once ("On track for about 45% · resets 20:09", "Limit reached · resets tomorrow 04:59"). Before,
   an outlook line and a grey "Resets Thu 3 Dec, 04:59 · 62% of time used" line: a reached limit
@@ -257,7 +267,8 @@ options that were ruled out, so they aren't tried again.
   line; a runout keeps its wording, which names its reset already ("8 h before Saturday's reset").
   The full date is in the line's hover, the time gone in the pace tick's ("20% used, 62% of the time
   gone: under pace"; it said "62% expected by now", but there's no expected usage, only the time
-  gone), and after the line with **Time used under each bar** (off by default). A
+  gone), and after the line with **Time used under each bar** (on by default since 2026-12-10: asked for; a
+  saved choice stays, a switch never touched now shows it). A
   limit at 0% says only when it resets; one that resets within two minutes of the row above says
   "resets with the week" (Fable's week and the all-models week, 04:59 and 05:00). The CLI and the
   status line keep `outlook` and their own reset line (`popupLine` is the popup's). Amounts lose

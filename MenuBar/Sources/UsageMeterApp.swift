@@ -158,7 +158,7 @@ enum PreviewRenderer {
             MenuBarImage.ExtraLook.paceKey: previewArg("extrapace=", a).map { $0 != "off" } ?? !a.contains("nopace"),
             UsagePanel.settingsShownKey: a.contains("panel") || a.contains("scene"),   // the whole popup shows its settings open
             Updater.enabledKey: a.contains("update"),
-            WindowRow.timeUsedKey: a.contains("timeused"),
+            WindowRow.timeUsedKey: !a.contains("notimeused"),   // on by default, as in the app
             MenuBarImage.ModelWeekShow.key: previewArg("fableshow=", a) ?? "used",
             UsagePanel.closedSectionsKey: previewArg("closed=", a) ?? "",
             MenuBarSettings.customiseKey: previewArg("customise=", a) ?? "",

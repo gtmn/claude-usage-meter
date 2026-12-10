@@ -2119,13 +2119,17 @@ struct LimitsHistoryChart: View {
             let label = "\(what) usage, " + (day ? Self.dayTitle(start, back: back).lowercased()
                 : back > 0 ? periodRange(start, end) : month ? "this month"
                 : weekReset == nil ? "over the last 7 days" : "this week")
+            // End labels ("7d 60%") only while the lines end mid-way, where they sit inside the plot:
+            // near the right edge they'd need a margin or land on the lines. The rows above and the
+            // hover give the same numbers.
+            let endsNearEdge = Self.endsNearEdge(series.map(\.1), start: start, end: end)
             Chart {
                 ForEach(resets, id: \.self) { r in
                     RuleMark(x: .value("Reset", r)).foregroundStyle(ChartInk.muted)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 }
                 ForEach(series, id: \.0.key) { l, pts in
-                    lineMarks(l, pts, labelled: active == nil, nudge: nudges[l.key] ?? 0, suffix: l.key == "five_hour" ? sessionAhead : "")
+                    lineMarks(l, pts, labelled: active == nil && !endsNearEdge, nudge: nudges[l.key] ?? 0, suffix: l.key == "five_hour" ? sessionAhead : "")
                 }
                 // 5 h limit hits: ticks along the bottom as tall as each blocked the session, as in the
                 // long view (dots at 100% crowded the week's line there), with a count on busy days.
@@ -2158,10 +2162,9 @@ struct LimitsHistoryChart: View {
             .chartYScale(domain: 0...100)
             .chartXAxis { dayAxis(period: day ? "hours" : month ? extra?.spend?.period ?? "monthly" : "weekly", start: start, end: end) }
             .chartYAxis { percentAxis() }
-            // Room for the end labels ("7d 60%") only where a line ends near the right edge: in a
-            // week seen mid-way they sit inside the chart, and the room would be an empty margin.
-            .chartPlotStyle { $0.padding(.trailing, Self.endsNearEdge(series.map(\.1), start: start, end: end)
-                ? (hasExtra && !extraView.percent ? 62 : shownModels().isEmpty && !hasExtra ? 34 : 56) : 8) }
+            // The plot always runs to the right edge: room kept there for the end labels made the
+            // chart look cut short (and was an empty margin whenever the labels were hidden).
+            .chartPlotStyle { $0.padding(.trailing, 8) }
             .modifier(HoverLayer(times: times, future: future, hovered: $hovered))
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)

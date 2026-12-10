@@ -76,7 +76,7 @@ struct MenuBarSettings: View {
     @AppStorage(MenuBarImage.ExtraValue.projectionKey) private var extraProjectionOn = false
     @AppStorage(MenuBarImage.Options.Key.limits) private var limits = MenuBarImage.Limits.both.rawValue
     @AppStorage(MenuBarImage.Options.Key.projection) private var projection = MenuBarImage.Projection.off.rawValue
-    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
+    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = true
     @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
     @AppStorage(UsagePanel.closedSectionsKey) private var closedSections = ""
     @AppStorage(ExtraUsageView.placeKey) private var extraPlace = "separate"
@@ -377,7 +377,7 @@ struct MenuBarSettings: View {
 
     /// One row per item: how it looks now (drawn with your numbers), a Look menu of presets (each
     /// drawn too), and Customise… for every switch, in a popover.
-    private func lookRow<Content: View>(_ id: String, now: NSImage?, look: String,
+    private func lookRow<Content: View>(_ id: String, now: NSImage?, look: String, menuWidth: CGFloat? = nil,
                                         presets: [LookPreset],
                                         @ViewBuilder switches: @escaping () -> Content) -> some View {
         HStack(spacing: 8) {
@@ -399,6 +399,8 @@ struct MenuBarSettings: View {
             }
             .buttonStyle(.plain)
             .fixedSize()
+            // One column for both rows' menus, so the previews beside them are equally wide.
+            .frame(width: menuWidth, alignment: .leading)
             .help("Ready-made looks, each drawn with your numbers")
             .popover(isPresented: Binding(get: { popover == id + "-look" }, set: { if !$0, popover == id + "-look" { popover = nil } }),
                      arrowEdge: .bottom) {
@@ -450,6 +452,31 @@ struct MenuBarSettings: View {
         }
     }
 
+    /// The usage item's look: a preset's name, or Custom.
+    private func usageLookName(style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> String {
+        MenuBarImage.UsageLook.matching(style: style, percent: showPercent, projection: projectionOn, labels: showLabels,
+                                        budget: budget, palette: MenuBarImage.Palette(saved: palette))?.name ?? "Custom"
+    }
+
+    /// The extra usage item's look: a preset's name, or what it's set to ("Used · Dot").
+    private func extraLookName(main: MenuBarImage.Style) -> String {
+        let show = MenuBarImage.ExtraShow(saved: extraShow)
+        return MenuBarImage.ExtraPreset.matching(show: show, style: extraStyle, value: extraValue, projectionOn: extraProjectionOn)?.name
+            ?? MenuBarImage.ExtraPreset.describe(show: show, style: extraStyle, main: main, value: extraValue, projectionOn: extraProjectionOn)
+    }
+
+    /// The look menus' shared width where both rows show: the wider name's (with its chevron), so
+    /// the two previews end, and the menus start, at the same place. Capped, so a long name of one
+    /// row (it truncates nowhere: the preview gives way) doesn't squeeze the other's preview away.
+    private func lookMenuWidth(main: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> CGFloat? {
+        guard model.snapshot?.extraUsage != nil else { return nil }
+        let font = NSFont.systemFont(ofSize: 11)
+        let widths = [usageLookName(style: main, budget: budget, projectionOn: projectionOn), extraLookName(main: main)]
+            .map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) + 14 }   // + gap and chevron
+        guard let widest = widths.max(), widest <= 140 else { return nil }
+        return widest
+    }
+
     private func usageLooks(_ s: UsageSnapshot?, style: MenuBarImage.Style, budget: Bool, projectionOn: Bool) -> some View {
         let base = currentOptions(s)
         let rows = model.menuBarRows(), rings = model.compactRings()
@@ -472,7 +499,7 @@ struct MenuBarSettings: View {
             presets.append(LookPreset(name: look.name, image: image, selected: current == look, apply: apply))
         }
         return lookRow("menubar", now: MenuBarImage.item(style: style, rows: rows, rings: rings, extra: nil, options: base),
-                       look: current?.name ?? "Custom", presets: presets) {
+                       look: usageLookName(style: style, budget: budget, projectionOn: projectionOn), menuWidth: lookMenuWidth(main: style, budget: budget, projectionOn: projectionOn), presets: presets) {
             usageSwitches(s, style: style, budget: budget, projectionOn: projectionOn)
         }
     }
@@ -510,10 +537,11 @@ struct MenuBarSettings: View {
             }
             presets.append(LookPreset(name: p.name, image: image, selected: current == p, apply: apply))
         }
-        let name = current?.name ?? MenuBarImage.ExtraPreset.describe(show: show, style: extraStyle, main: main,
-                                                                       value: extraValue, projectionOn: extraProjectionOn)
+        let budget = model.snapshot?.isBudgetOnly == true
         return lookRow("extra", now: show == .off ? nil : extraImage(base, main: main, style: extraStyle, value: extraValue, projectionOn: extraProjectionOn),
-                       look: name, presets: presets) {
+                       look: extraLookName(main: main),
+                       menuWidth: lookMenuWidth(main: main, budget: budget, projectionOn: MenuBarImage.Projection(saved: projection) == .on),
+                       presets: presets) {
             extraSwitches(main: main)
         }
     }
@@ -804,9 +832,9 @@ struct WindowRow: View {
     var sameResetAs: String? = nil
     /// At 100%: whether extra usage carries on (see `UsageSnapshot.extraAtFull`), on a line of its own.
     var extra: ExtraAtFull? = nil
-    /// "· 62% of time" after the line (a setting, off by default: the pace tick shows it).
+    /// "· 62% of time" after the line (a setting, on by default; the pace tick shows it too).
     static let timeUsedKey = "popupShowsTimeUsed"
-    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = false
+    @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = true
 
     /// "the week" (or "the session") when `w` resets within two minutes of the row above it, which is
     /// that window: Fable's week resets with the all-models week (04:59 and 05:00).
