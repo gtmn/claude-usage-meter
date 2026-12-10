@@ -317,7 +317,7 @@ enum MenuBarImage {
         static func options(_ main: Options, number: String, projection: String, ahead: String, pace: Bool, labels: String? = nil,
                             projectionOn: Bool = false) -> Options {
             var o = main
-            if let labels { o.labels = labels != "off" }
+            if let labels { o.labels = labels != "off"; o.outAsDash = labels == "off" }
             defer { if projectionOn { o.projection = .on } }
             o.percent = Self.number(saved: number) != "off"
             o.budgetAs = BudgetAs(saved: number)
@@ -381,6 +381,9 @@ enum MenuBarImage {
         /// The numbers are old (signed out of Claude Code, or no fetch has worked for a while): no pace
         /// colours, the item faded, and in Dots a red dot in place of the pace dots (see `item`).
         var stale = false
+        /// A $ limit used up shows "$–" (its currency and a dash), not the word "out": the extra usage
+        /// item with its Labels off, which means amounts alone.
+        var outAsDash = false
         enum Key {
             static let labels = "menuBarShowLabels", percent = "menuBarShowPercent"
             static let pace = "menuBarShowPace", ahead = "menuBarShowAhead", aheadAs = "menuBarAheadAs"
@@ -477,7 +480,7 @@ enum MenuBarImage {
         return (showsAmount(row, o) ? row.projectedAmount : row.projectedPercent) ?? ""
     }
 
-    private static func cells(_ row: Row, _ o: Options, label: Bool) -> [String] {
+    static func cells(_ row: Row, _ o: Options, label: Bool) -> [String] {
         var ahead = ""
         let minutes = (row.duration ?? 0) <= 5 * 3600     // minutes only for the 5 h session
         if row.out {
@@ -495,7 +498,10 @@ enum MenuBarImage {
             case .early: ahead = row.runsOutEarly.map { span($0, minutes: minutes) + " early" } ?? ""
             }
         }
-        let raw = row.out ? "out" : showsAmount(row, o) ? row.amount! + (row.usedWord ? " used" : "")
+        // Used up without labels: "$–" for an amount; a % says it already ("100%", or "0%" left).
+        let wordless = row.out && o.outAsDash
+        let raw = wordless && showsAmount(row, o) ? row.amount!.prefix { !$0.isNumber } + "–"
+            : row.out && !wordless ? "out" : showsAmount(row, o) ? row.amount! + (row.usedWord ? " used" : "")
             : "\(Int(row.percent.rounded()))%" + (row.countsDown ? " left" : row.usedWord ? " used" : "")
         let number = marked(raw, labels: o.labels)
         let labelCell = label && showsLabel(row, o) ? row.label : ""
