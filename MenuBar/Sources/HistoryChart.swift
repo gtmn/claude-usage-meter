@@ -535,12 +535,12 @@ enum ChartInk {
     }
     /// Extra usage's line in the % chart: a neutral mid grey. No fourth hue stays apart from blue,
     /// magenta and ochre, but a neutral does. Near-white and near-black (ΔE 20+ from each) were too
-    /// stark beside the coloured lines; the mid grey is softer, at OKLab ΔE 14 to 24 from them and
-    /// 5:1 or more against the background (see DECISIONS). A solid 2 pt line, unlike the 1 pt muted
+    /// stark beside the coloured lines; the mid grey is softer, at OKLab ΔE 13 to 20 from them and
+    /// 3.5:1 or more against the background (see DECISIONS). A solid 2 pt line, unlike the 1 pt muted
     /// reference rules.
     static func ink(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0xa6 / 255, green: 0xa6 / 255, blue: 0xa6 / 255)
-                        : Color(red: 0x6b / 255, green: 0x6b / 255, blue: 0x6b / 255)
+                        : Color(red: 0x8a / 255, green: 0x8a / 255, blue: 0x8a / 255)
     }
     /// The grey, estimated part of the budget curve (and of the per-day bars). Opaque, not the
     /// series colour at 45%: on the dark background that came out darker, not lighter (#2a4d78,

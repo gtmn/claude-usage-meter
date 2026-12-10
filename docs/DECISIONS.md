@@ -410,9 +410,9 @@ options that were ruled out, so they aren't tried again.
   the session's. With none in the range it's left out (the legend said "Extra usage: none this
   week" until the popup cleanup; its row above says $0); otherwise it starts at the last 0% before the spending. Its own chart does the same with a
   one-line "none this month ($50 limit)" instead of a chart at $0. Never named "Budget".
-  Colour: a neutral mid grey, `#a6a6a6` in dark mode and `#6b6b6b` in light (2026-12-10: softer, asked
-  for; contrast 6.8:1 and 5.3:1 against the background, OKLab ΔE to blue / magenta / ochre 19 / 20 / 14
-  and 17 / 24 / 18 for normal vision, so under the 20 kept before, nearest to Fable's ochre; the legend
+  Colour: a neutral mid grey, `#a6a6a6` in dark mode and `#8a8a8a` in light (2026-12-10: softer, asked
+  for; `#6b6b6b` was still too strong in light; contrast 6.8:1 and 3.5:1 against the background, OKLab ΔE to blue / magenta / ochre 19 / 20 / 14
+  and 17 / 16 / 13 for normal vision, so under the 20 kept before, nearest to Fable's ochre; the legend
   and the hover still name the line). Until then near-white (`#d9d9d9`) and near-black (`#3a3a3a`),
   ΔE 20+ from each, which read as too stark beside the coloured lines. No
   fourth hue stays apart from blue, magenta and Fable's ochre (checked with the dataviz skill's
