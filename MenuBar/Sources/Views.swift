@@ -891,12 +891,17 @@ struct WindowRow: View {
                 outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
             }
             if let extra {
-                Label(extra.line, systemImage: extra.blocks ? "exclamationmark.circle" : "dollarsign.circle")
-                    .font(.system(size: 11))
-                    .foregroundStyle(extra.blocks ? Color.orange : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help(extra.blocks ? "Work stops until the limit resets."
-                          : "Past a plan limit, Claude goes on at API prices, paid from extra usage up to its monthly limit.")
+                // Manage on web… here only while extra usage is off: it has no row of its own then to carry
+                // the link. Otherwise the row below has it, and the longer lines here would wrap.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Label(extra.line, systemImage: extra.blocks ? "exclamationmark.circle" : "dollarsign.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(extra.blocks ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(extra.blocks ? "Work stops until the limit resets."
+                              : "Past a plan limit, Claude goes on at API prices, paid from extra usage up to its monthly limit.")
+                    if extra == .off { ManageExtraLink() }
+                }
             }
         }
     }
@@ -905,7 +910,14 @@ struct WindowRow: View {
     private func row(_ spend: Spend, between: [String], below: String, time: String?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             amounts(spend, between: between)
-            outlookLine(below, time: time).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                outlookLine(below, time: time).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                // Pro/Max extra usage only: a seat's budget is set by its admin.
+                if window.key == "extra_usage", !budgetOnly {
+                    Spacer(minLength: 0)
+                    ManageExtraLink()
+                }
+            }
         }
     }
 
@@ -972,6 +984,22 @@ struct WindowRow: View {
         var s = "Resets \(f.string(from: reset))"
         if window.resetIsAssumed { s += " (assumed)" }
         return s
+    }
+}
+
+/// Opens Claude's usage settings in the browser, where extra usage is switched on or off and its
+/// monthly limit set. The app only links there: nothing documented lets it change them
+/// (docs/DECISIONS.md, "Extra usage is managed on claude.ai").
+struct ManageExtraLink: View {
+    var body: some View {
+        // A plain button drawn as a link: `Link` and `.buttonStyle(.link)` come out as a placeholder
+        // in renders (ImageRenderer).
+        Button { NSWorkspace.shared.open(UsageReader.extraSettingsURL) } label: {
+            Text("Manage on web…").font(.system(size: 11)).foregroundStyle(Color.accentColor)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+            .help("Opens Claude's usage settings in your browser: turn extra usage on or off, change its monthly limit.")
     }
 }
 

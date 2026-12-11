@@ -82,6 +82,9 @@ the settings, how the app gets its data, installing, and the command-line reader
   usage · $12.40 of $50.00 used, $37.60 left** once its amount rose since the limit filled (from the
   history), **Extra usage takes over · $37.60 of $50.00 left** before that, and in orange **Extra
   usage used up too ($50.00 limit)** or **Extra usage is off** when work stops until the reset.
+  **Manage on web…** at the end of the extra usage row, and after **Extra usage is off**, opens Claude's usage settings in
+  your browser, where extra usage is turned on or off and its monthly limit set (Claude calls it
+  usage credits there). The app itself only reads.
 - **History graph** in the popup, a line over time like a temperature curve:
   - on an Enterprise/Team seat, money spent across the budget period, with a dashed
     projection to the reset (and the budget line once the curve gets near it): **Month** (or

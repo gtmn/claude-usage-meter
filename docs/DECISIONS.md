@@ -255,6 +255,22 @@ options that were ruled out, so they aren't tried again.
 
 ## Popup
 
+- **Extra usage is managed on claude.ai: the popup only links there** (2026-12-10). **Manage on web…** at the
+  end of the extra usage row, and after "Extra usage is off" under a full limit (which has no row of
+  its own), opens claude.ai's Settings > Usage in the browser, where it's switched on or off and its
+  monthly limit set. Not for a seat's budget, which its admin sets. Ruled out: switching it or changing
+  the limit from the app. Nothing documented allows it: Claude Code's `/usage-credits` (once
+  `/extra-usage`) opens the same page, the Admin API is for Console and Enterprise organisations and its
+  Spend Limits API is Enterprise only, and no Claude Code setting stops at a plan limit while extra
+  usage is on (`DISABLE_EXTRA_USAGE_COMMAND` only hides the command). Claude Code can raise or remove
+  the limit from its own prompt, so a write endpoint exists, but it's undocumented: using it would
+  have the app change billing with a login that Claude Code's terms keep for Claude Code, and break
+  unseen when it changes. Sources (read 2026-12-10):
+  [usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans),
+  [costs](https://code.claude.com/docs/en/costs), [env vars](https://code.claude.com/docs/en/env-vars),
+  [Admin API](https://platform.claude.com/docs/en/build-with-claude/administration-api),
+  [legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). The page's address
+  (`UsageReader.extraSettingsURL`) is in none of them: they give the menu path only.
 - **The chart's plot runs to the right edge** (2026-12-10). It kept 34 to 62 pt free on the right for the
   end labels ("7d 95%") whenever a line ended in the last 20% of the period, which read as a chart
   cut short, more so in a popup where the labels didn't show (seen once, not reproduced in renders:

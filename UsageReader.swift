@@ -543,6 +543,9 @@ extension UsageError {
 public final class UsageReader {
     public static let keychainService = "Claude Code-credentials"
     public static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
+    /// claude.ai's Settings > Usage, where extra usage ("usage credits") is turned on or off and its
+    /// monthly limit set. Only opened in the browser, never fetched.
+    public static let extraSettingsURL = URL(string: "https://claude.ai/settings/usage")!
     public static let snapshotURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude/usage-snapshot.json")
 
