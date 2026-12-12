@@ -1003,6 +1003,9 @@ struct ManageExtraLink: View {
         // A plain button drawn as a link: `Link` and `.buttonStyle(.link)` come out as a placeholder
         // in renders (ImageRenderer).
         Button {
+            // The popup is in the way of what opens, and stays open by itself: its panel never made
+            // this app active, so nothing tells it another app came to the front. The click made it key.
+            NSApp.keyWindow?.close()
             // To that app by name, not to whatever else has taken the claude: scheme.
             if let app {
                 NSWorkspace.shared.open([UsageReader.extraSettingsAppURL], withApplicationAt: app,
