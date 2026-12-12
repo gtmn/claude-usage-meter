@@ -546,6 +546,10 @@ public final class UsageReader {
     /// claude.ai's Settings > Usage, where extra usage ("usage credits") is turned on or off and its
     /// monthly limit set. Only opened in the browser, never fetched.
     public static let extraSettingsURL = URL(string: "https://claude.ai/settings/usage")!
+    /// The same page in the Claude desktop app (`claudeDesktopBundleID`), which takes `claude://claude.ai/<path>`
+    /// links. Undocumented: read from the app (18.35363) and tried on 2026-12-12.
+    public static let extraSettingsAppURL = URL(string: "claude://claude.ai/settings/usage")!
+    public static let claudeDesktopBundleID = "com.anthropic.claudefordesktop"
     public static let snapshotURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude/usage-snapshot.json")
 

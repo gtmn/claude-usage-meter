@@ -271,6 +271,16 @@ options that were ruled out, so they aren't tried again.
   [Admin API](https://platform.claude.com/docs/en/build-with-claude/administration-api),
   [legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). The page's address
   (`UsageReader.extraSettingsURL`) is in none of them: they give the menu path only.
+- **Manage in Claude…: the usage settings in the Claude desktop app, where it's installed**
+  (2026-12-12); Manage on web… stays for everyone else. One link, named for where it goes. The
+  app's link (`claude://claude.ai/settings/usage`, `extraSettingsAppURL`) is undocumented: read from
+  the app (18.35363, whose own menu bar item opens the same path) and tried by hand. It loads the page
+  afresh, so the chat or Code session open there is left. The app's own ⌘, moves inside the loaded
+  page and keeps it, but only key presses from outside could reach that: ruled out, they need
+  Accessibility and land on another settings page. Should a later version drop the link, the app
+  comes to the front without the settings and nothing here can tell. Opened in that app by bundle
+  id, not through whatever has taken the `claude:` scheme. Renders always draw Manage on web…, so
+  they're the same on every Mac.
 - **The chart's plot runs to the right edge** (2026-12-10). It kept 34 to 62 pt free on the right for the
   end labels ("7d 95%") whenever a line ended in the last 20% of the period, which read as a chart
   cut short, more so in a popup where the labels didn't show (seen once, not reproduced in renders:

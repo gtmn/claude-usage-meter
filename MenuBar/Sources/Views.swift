@@ -891,7 +891,7 @@ struct WindowRow: View {
                 outlookLine(window.popupLine(now: now, asOf: asOf, sameResetAs: sameResetAs), time: time)
             }
             if let extra {
-                // Manage on web… here only while extra usage is off: it has no row of its own then to carry
+                // The Manage link here only while extra usage is off: it has no row of its own then to carry
                 // the link. Otherwise the row below has it, and the longer lines here would wrap.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Label(extra.line, systemImage: extra.blocks ? "exclamationmark.circle" : "dollarsign.circle")
@@ -987,19 +987,37 @@ struct WindowRow: View {
     }
 }
 
-/// Opens Claude's usage settings in the browser, where extra usage is switched on or off and its
-/// monthly limit set. The app only links there: nothing documented lets it change them
-/// (docs/DECISIONS.md, "Extra usage is managed on claude.ai").
+/// Opens Claude's usage settings, where extra usage is switched on or off and its monthly limit set:
+/// "Manage in Claude…" in the Claude desktop app when it's installed, else "Manage on web…" in the
+/// browser. The app only links there: nothing documented lets it change them (docs/DECISIONS.md,
+/// "Extra usage is managed on claude.ai").
 struct ManageExtraLink: View {
+    /// The Claude desktop app, when installed. Never in renders, so they're the same on every Mac.
+    private static var desktopApp: URL? {
+        guard !CommandLine.arguments.contains("--render-preview") else { return nil }
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: UsageReader.claudeDesktopBundleID)
+    }
+
     var body: some View {
+        let app = Self.desktopApp
         // A plain button drawn as a link: `Link` and `.buttonStyle(.link)` come out as a placeholder
         // in renders (ImageRenderer).
-        Button { NSWorkspace.shared.open(UsageReader.extraSettingsURL) } label: {
-            Text("Manage on web…").font(.system(size: 11)).foregroundStyle(Color.accentColor)
+        Button {
+            // To that app by name, not to whatever else has taken the claude: scheme.
+            if let app {
+                NSWorkspace.shared.open([UsageReader.extraSettingsAppURL], withApplicationAt: app,
+                                        configuration: NSWorkspace.OpenConfiguration())
+            } else {
+                NSWorkspace.shared.open(UsageReader.extraSettingsURL)
+            }
+        } label: {
+            Text(app != nil ? "Manage in Claude…" : "Manage on web…").font(.system(size: 11)).foregroundStyle(Color.accentColor)
         }
         .buttonStyle(.plain)
         .fixedSize()
-            .help("Opens Claude's usage settings in your browser: turn extra usage on or off, change its monthly limit.")
+        .help("Opens Claude's usage settings "
+              + (app != nil ? "in the Claude app (it leaves the chat or session open there)" : "in your browser")
+              + ": turn extra usage on or off, change its monthly limit.")
     }
 }
 
