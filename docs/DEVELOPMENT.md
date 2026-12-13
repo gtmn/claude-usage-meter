@@ -89,17 +89,21 @@ can't draw an AppKit menu).
 
 ## Releasing
 
-1. Tag the commit and push the tag: `git tag -a vX.Y.Z -m "Usage Meter X.Y.Z"`, then
+1. If the popup, the settings or the menu bar item changed since the last release, re-render the
+   screenshots (see [Screenshots](#screenshots)), check that their alt texts still match, and commit
+   them before tagging, so the tag contains them. Render on a weekday: the sample data follows the
+   day of the render, and on a weekend the week chart is flat.
+2. Tag the commit and push the tag: `git tag -a vX.Y.Z -m "Usage Meter X.Y.Z"`, then
    `git push origin vX.Y.Z`. The workflow tests, builds and publishes the GitHub release with
    the zips in a few minutes. (It also builds every push to `main` that changes more than docs, kept as a
    downloadable artifact on the run; `.github/package.sh X.Y.Z` makes the same files locally, in `dist/`.)
-2. Take the sha256 of GitHub's tag tarball
+3. Take the sha256 of GitHub's tag tarball
    (`https://github.com/gtmn/claude-usage-meter/archive/refs/tags/vX.Y.Z.tar.gz`).
-3. Update `url` and `sha256` in `Formula/claude-usage-meter.rb` of the tap
+4. Update `url` and `sha256` in `Formula/claude-usage-meter.rb` of the tap
    ([`gtmn/homebrew-tap`](https://github.com/gtmn/homebrew-tap), checked out locally under
    `$(brew --repository)/Library/Taps/gtmn/homebrew-tap`), commit as "claude-usage-meter X.Y.Z"
    and push.
-4. `brew upgrade claude-usage-meter`, `brew test claude-usage-meter`,
+5. `brew upgrade claude-usage-meter`, `brew test claude-usage-meter`,
    `brew services restart claude-usage-meter`.
    The popup's **Update** button can stand in for the upgrade and restart (with **Check for
    updates** on or after **Check now**); from 0.1.13 also run `brew services restart` yourself

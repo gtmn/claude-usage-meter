@@ -10,7 +10,9 @@ what was ruled out) and `docs/BACKLOG.md` (what's next).
 - Test: `./test.sh`. Build: `MenuBar/build.sh`. Run a dev build: `MenuBar/dev.sh` (stops the Homebrew service,
   runs the checkout build, restarts the service on exit; unoptimised, and skipped when nothing changed). Dev builds report `0.0.0-dev` or a `git describe`
   version and never install updates; `UsageMeter --check-update` tests the update check.
-- Releasing (`docs/DEVELOPMENT.md`): bump the tap right after the release. Homebrew copies read the version from the tap's
+- Releasing (`docs/DEVELOPMENT.md`): before tagging, re-render the screenshots when the popup, the settings or the
+  menu bar item changed since the last release, check their alt texts, and commit them, so the tag contains them.
+  Bump the tap right after the release. Homebrew copies read the version from the tap's
   formula, so they only hear about a release once the formula has it.
 - Public repo: no employer/client names, account or organisation names, emails, tokens or other identifying data in commits.
   Real usage numbers ($ amounts, percentages) are fine in docs and tests. `live` renders stay out of commits, since
