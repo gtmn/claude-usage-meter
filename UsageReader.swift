@@ -131,7 +131,7 @@ public struct UsageWindow: Equatable {
     /// didn't cover enough of it and an earlier period stood in.
     public var priorPeriodsBack = 1
     /// Pro/Max extra usage: its projection from the hours the 5h and weekly limits are expected to
-    /// spend at 100% (`UsageSnapshot.withExtraForecast`), instead of an even pace over the month.
+    /// spend at 100% (worked out in `AccountReading`), instead of an even pace over the month.
     public var forecast: ExtraForecast? = nil
 
     /// Window length, inferred from the key ("five_hour" → 5h, "seven_day*" → 7d,

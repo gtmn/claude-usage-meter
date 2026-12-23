@@ -37,13 +37,6 @@ struct UsageMeterApp: App {
 /// Renders the data rows to an image for checking the layout without clicking the menu bar.
 @MainActor
 enum PreviewRenderer {
-    /// The signed-in account's part of the history, as the app uses it.
-    static func ownHistory(_ h: UsageHistory, kind: PlanKind?) -> UsageHistory {
-        guard let me = AccountIdentity.current() else { return h }
-        let log = AccountLog.load() ?? .starting(history: h, account: me, kind: kind, now: Date())
-        return log.current.map { h.history(for: log.owner($0.account), in: log) } ?? h
-    }
-
     static func run(output: String, live: Bool, offline: Bool, enterprise: Bool = false) -> Never {
         if let sheet = CommandLine.arguments.first(where: { $0.hasPrefix("sheet=") })?.dropFirst(6) {
             MenuBarSheet.write(String(sheet), output: output)
@@ -62,10 +55,7 @@ enum PreviewRenderer {
                 fputs("live fetch failed, using the saved numbers\n", stderr); result = saved
             }
             guard let r = result else { fputs("live fetch failed\n", stderr); exit(1) }
-            // `seen`: as if the app had watched the budget reset at the start of this month.
-            let monthStart = Spend.utc.date(from: Spend.utc.dateComponents([.year, .month], from: Date()))!
-            snap = (CommandLine.arguments.contains("seen") ? r.confirmingAssumedReset(seen: monthStart) : r)
-                .withPriorPace(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind)).withExtraForecast(from: Self.ownHistory(UsageHistory.load(), kind: r.planKind))   // as the app does, for early projections
+            snap = r
         } else {
             snap = enterprise ? .sampleEnterprise
                 : (CommandLine.arguments.contains("extra") ? UsageSnapshot.sampleWithExtra : UsageSnapshot.sample).withFableIf(CommandLine.arguments.contains("fable"))
@@ -93,11 +83,14 @@ enum PreviewRenderer {
             if CommandLine.arguments.contains("carried") { log.carryOver("sample-other", into: "sample-me") }
             previewHistory = h; accounts = log; logs = []
         }
+        // `seen` (live): as if the app had watched the budget reset at the start of this month.
+        let seen = live && CommandLine.arguments.contains("seen")
+            ? Spend.utc.date(from: Spend.utc.dateComponents([.year, .month], from: Date())) : nil
         let model = UsageModel(preview: snap,
                                problem: signedOut ? UsageModel.signedOutMessage : saved ? "Too many requests, will retry"
                                    : offline ? "Offline" : nil,
                                saved: saved, signedOut: signedOut,
-                               history: previewHistory, logWeights: logs, accounts: accounts)
+                               history: previewHistory, logWeights: logs, accounts: accounts, seenReset: seen)
         writeLabelPreview(model: model, output: output)
         if ["panel", "settings", "scene"].contains(where: CommandLine.arguments.contains) {
             writePanel(model: model, light: light, output: output)

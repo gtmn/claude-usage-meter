@@ -182,12 +182,14 @@ public struct AccountLog: Codable, Equatable, Sendable {
     /// Undoes a carry-over: the account's history is its own again.
     public mutating func separate(_ account: String) { carriedOver[account] = nil }
 
-    /// The account (after carry-overs) signed in at `t`; points before the first period count as
-    /// the first period's.
-    public func owner(at t: Date) -> String? {
-        guard let p = periods.last(where: { $0.since.isAtOrBefore(t) }) ?? periods.first else { return nil }
-        return owner(p.account)
+    /// The account signed in at `t`, whatever was carried over; points before the first period count
+    /// as the first period's.
+    func signedIn(at t: Date) -> String? {
+        (periods.last { $0.since.isAtOrBefore(t) } ?? periods.first)?.account
     }
+
+    /// The account (after carry-overs) whose history a point at `t` belongs to.
+    public func owner(at t: Date) -> String? { signedIn(at: t).map(owner) }
 
     /// Every account with history of its own (carried-over ones are part of another), newest first:
     /// the account, its latest name and kind, and when it was last signed in (nil: it still is).
@@ -323,5 +325,147 @@ extension UsageHistory {
         guard let latest = current ?? buckets.last(where: { $0.kind != nil })?.kind,
               let j = buckets.lastIndex(where: { $0.kind != nil && $0.kind != latest }) else { return nil }
         return (buckets[j].kind!, j + 1 < buckets.count ? buckets[j + 1].t : now)
+    }
+}
+
+// MARK: The account reading
+
+/// The signed-in account's latest numbers together with its own history, ready to show. The steps that
+/// get them ready depend on each other's order and on the right history, so they're private here.
+/// Other accounts have none: they show as when last seen, without a projection.
+public struct AccountReading {
+    /// The numbers: an assumed reset confirmed once seen, last period's pace, extra usage's forecast.
+    public let snapshot: UsageSnapshot?
+    /// The account's part of the history, with the accounts carried over to it (all of it before
+    /// accounts are known).
+    public let history: UsageHistory
+    /// The same without the carried-over accounts: their extra usage is another counter.
+    private let ownCounter: UsageHistory
+
+    /// `numbers` as fetched or saved, `all` the whole history. `seenReset`: the last monthly budget
+    /// reset the app saw happen (`UsageHistory.seenBudgetReset`).
+    public init(_ numbers: UsageSnapshot?, history all: UsageHistory, log: AccountLog, seenReset: Date? = nil) {
+        if let me = log.current?.account {
+            history = all.history(for: log.owner(me), in: log)
+            ownCounter = log.carriedOver.isEmpty ? history
+                : UsageHistory(points: history.points.filter { log.signedIn(at: $0.t) == me })
+        } else {
+            (history, ownCounter) = (all, all)
+        }
+        // In this order: the forecast projects the session and the week, which needs their prior pace,
+        // and a window with another reset starts without either.
+        snapshot = numbers?.confirmingAssumedReset(seen: seenReset).withPriorPace(from: history)
+            .withExtraForecast(from: history, log: log)
+    }
+
+    /// For a session or weekly limit at 100%: whether extra usage carries on (nil for any other
+    /// window, and when the account has no extra usage and doesn't say it's off). In use once its
+    /// amount rose since the limit filled: the start of the latest run of full points in the account's
+    /// own history, else this fetch; compared with the last recorded amount at or before then.
+    public func extraAtFull(_ w: UsageWindow) -> ExtraAtFull? {
+        guard let snapshot, w.spend == nil, !(w.percent < 99.5), w.key == "five_hour" || w.key.hasPrefix("seven_day") else { return nil }
+        guard let spend = snapshot.window("extra_usage")?.spend else { return snapshot.extraEnabled == false ? .off : nil }
+        if snapshot.extraEnabled == false { return .off }
+        if spend.limitReached || spend.remaining.minor <= 0 { return .usedUp(spend) }
+        let now = snapshot.capturedAt
+        var since = now
+        for p in ownCounter.series(w.key, from: now.addingTimeInterval(-(w.duration ?? 7 * 86400)), to: now).reversed() {
+            if p.percent < 99.5 { break }
+            since = p.t
+        }
+        let before = ownCounter.series("extra_usage", from: since.addingTimeInterval(-86400), to: since)
+            .last { $0.usedMinor != nil }?.usedMinor
+        return (before.map { spend.used.minor > $0 } ?? false) ? .using(spend) : .available(spend)
+    }
+}
+
+private extension UsageSnapshot {
+    /// Drops "(assumed)" from the monthly budget's reset once the app has seen one happen at
+    /// 00:00 UTC on the 1st (`seen`). A real reset date (status line) already isn't assumed.
+    func confirmingAssumedReset(seen: Date?) -> UsageSnapshot {
+        guard let seen, let i = windows.firstIndex(where: { $0.key == "extra_usage" && $0.resetIsAssumed }),
+              windows[i].spend?.periodLength == nil else { return self }
+        var ws = windows
+        ws[i] = ws[i].withReset(ws[i].resetsAt, assumed: false)
+        ws[i].resetSeen = seen
+        return with(windows: ws)
+    }
+
+    /// Each window with its previous period's pace from the history, for early projections.
+    func withPriorPace(from history: UsageHistory) -> UsageSnapshot {
+        with(windows: windows.map { w in
+            var w = w
+            let prior = history.priorPeriod(for: w)
+            w.priorPace = prior?.pace; w.priorPeriodsBack = prior?.back ?? 1
+            return w
+        })
+    }
+
+    /// How far back the rate and the share of time at 100% look.
+    static let extraLookback: TimeInterval = 28 * 86400
+
+    /// Pro/Max extra usage with its `ExtraForecast`: spent so far, plus what an hour at 100% has cost
+    /// (extra usage's rises while a limit was full, over the hours at 100% since extra usage was first
+    /// recorded, within four weeks) times the hours at 100% ahead: the session or the week from when
+    /// it's projected to run out (or now, when full) to its reset, then, after the week's reset, the
+    /// share of time a limit was at 100% over the last four weeks (irregular resets don't matter).
+    /// Projected from the time of the numbers (`capturedAt`). `log`: a step in the amounts at an account
+    /// switch isn't spending (a carried-over account's points are in `history` too).
+    func withExtraForecast(from history: UsageHistory, log: AccountLog) -> UsageSnapshot {
+        guard window("five_hour") != nil || window("seven_day") != nil,
+              let i = windows.firstIndex(where: { $0.key == "extra_usage" }),
+              let spend = windows[i].spend, let reset = windows[i].resetsAt, spend.limit.minor > 0 else { return self }
+        let now = capturedAt
+        let since = now.addingTimeInterval(-Self.extraLookback)
+        // The rate: extra usage's rises at a full limit, over the hours at 100% it was recorded for.
+        let extra = history.series("extra_usage", from: since, to: now).filter { $0.usedMinor != nil }
+        var perHour: Double? = nil
+        if let first = extra.first?.t {
+            let spans = history.fullSpans(from: first, to: now)
+            func full(_ t: Date) -> Bool { spans.contains { !(t < $0.0) && !($0.1 < t) } }
+            var spent: Int64 = 0
+            for (a, b) in zip(extra, extra.dropFirst()) where b.usedMinor! > a.usedMinor! && (full(b.t) || full(a.t))
+                && log.signedIn(at: a.t) == log.signedIn(at: b.t) {
+                spent += b.usedMinor! - a.usedMinor!
+            }
+            let hours = UsageHistory.hours(spans)
+            if spent > 0, hours >= 0.5 { perHour = Double(spent) / hours }
+        }
+        // The share of time at 100% over the last four weeks (or what's recorded of them).
+        let firstLimit = ["five_hour", "seven_day"].compactMap { history.series($0, from: since, to: now).first?.t }.min()
+        let span = firstLimit.map { now.timeIntervalSince($0) / 3600 } ?? 0
+        let share = span >= 24 ? min(UsageHistory.hours(history.fullSpans(from: since, to: now)) / span, 1) : 0
+        // Hours at 100% ahead: now to the week's reset (or the session's, without a week), as projected.
+        var ahead: [(Date, Date)] = []
+        for key in ["five_hour", "seven_day"] {
+            guard let w = window(key), let r = w.resetsAt, now < r else { continue }
+            if let hit = w.projectedLimitAt(now: now) { ahead.append((max(hit, now), min(r, reset))) }
+        }
+        ahead = ahead.filter { $0.0 < $0.1 }.sorted { $0.0 < $1.0 }
+        var merged: [(Date, Date)] = []
+        for s in ahead {
+            if let last = merged.last, !(last.1 < s.0) { merged[merged.count - 1].1 = max(last.1, s.1) } else { merged.append(s) }
+        }
+        let later = min((window("seven_day") ?? window("five_hour"))?.resetsAt ?? now, reset)
+        let laterHours = max(reset.timeIntervalSince(max(later, now)), 0) / 3600
+        let hoursAhead = UsageHistory.hours(merged) + share * laterHours
+        var f = ExtraForecast(endPercent: nil, runsOutAt: nil, perHour: perHour, hoursAhead: hoursAhead, fullShare: share)
+        if let perHour {
+            let limit = Double(spend.limit.minor), used = Double(spend.used.minor)
+            f.endPercent = (used + perHour * hoursAhead) / limit * 100
+            // When it runs out: through the spans ahead, then evenly at the share after the week.
+            var left = limit - used
+            for s in merged {
+                let cost = perHour * s.1.timeIntervalSince(s.0) / 3600
+                if cost >= left { f.runsOutAt = s.0.addingTimeInterval(left / perHour * 3600); break }
+                left -= cost
+            }
+            if f.runsOutAt == nil, share > 0, laterHours > 0, perHour * share * laterHours >= left {
+                f.runsOutAt = max(later, now).addingTimeInterval(left / (perHour * share) * 3600)
+            }
+        }
+        var ws = windows
+        ws[i].forecast = f
+        return with(windows: ws)
     }
 }

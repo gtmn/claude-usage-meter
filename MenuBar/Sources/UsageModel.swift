@@ -242,7 +242,10 @@ extension UsageHistory {
 /// Keeps the last good snapshot when a fetch fails, so the bar never goes blank.
 @MainActor
 final class UsageModel: ObservableObject {
-    @Published private(set) var snapshot: UsageSnapshot?
+    /// The last good numbers as fetched or saved. Everything shown uses `reading` (or `snapshot`).
+    @Published private var numbers: UsageSnapshot? { didSet { derived = nil } }
+    /// The signed-in account's numbers, ready to show.
+    var snapshot: UsageSnapshot? { reading.snapshot }
     /// Why the OAuth source didn't work (set when we fell back to the status-line file or failed).
     @Published private(set) var oauthProblem: String?
     /// The numbers on show weren't fetched by the last attempt: saved from an earlier run
@@ -272,15 +275,15 @@ final class UsageModel: ObservableObject {
     @Published private(set) var signInProgress: SignInProgress?
     private var signInPoll: Timer?
     /// Usage over time, recorded from each fetch (the endpoint has no history of its own).
-    @Published private(set) var history = UsageHistory()
+    @Published private var history = UsageHistory() { didSet { derived = nil } }
     private var persistsHistory = false
     /// Which account was signed in when (from `~/.claude.json`), so each account's history stays its own.
-    @Published private(set) var accountLog = AccountLog()
-    /// The signed-in account's part of the history (all of it before accounts are known): what the
-    /// numbers, estimates and the main charts use.
-    @Published private(set) var accountHistory = UsageHistory()
+    @Published private(set) var accountLog = AccountLog() { didSet { derived = nil } }
+    /// The signed-in account's numbers and its own part of the history: what the popup, the menu bar,
+    /// the estimates and the main charts use.
+    var reading: AccountReading { accountViews.reading }
     /// The other accounts with history of their own, newest first, as they were when last seen.
-    @Published private(set) var otherAccounts: [OtherAccount] = []
+    var otherAccounts: [OtherAccount] { accountViews.others }
 
     struct OtherAccount: Identifiable {
         let id: String
@@ -343,33 +346,38 @@ final class UsageModel: ObservableObject {
         accountsChanged()
     }
 
-    private func accountsChanged(save: Bool = true) {
-        refreshAccountViews()
-        guard save, persistsHistory else { return }
+    private func accountsChanged() {
+        guard persistsHistory else { return }
         let copy = accountLog
         Self.saveQueue.async {
             do { try copy.save() } catch { NSLog("UsageMeter: account log save failed: \(error.localizedDescription)") }
         }
     }
 
-    /// Splits the history by account (cheap: a few periods), after every change to either.
-    private func refreshAccountViews() {
-        guard let current = accountLog.current else { accountHistory = history; otherAccounts = []; return }
-        let me = accountLog.owner(current.account)
-        accountHistory = history.history(for: me, in: accountLog)
-        let currency = snapshot?.window("extra_usage")?.spend?.limit.currency ?? "USD"
-        otherAccounts = accountLog.accounts.filter { $0.account != me }.compactMap { a in
-            let h = history.history(for: a.account, in: accountLog)
-            guard let snap = accountLog.snapshot(for: a.account, history: h, currency: currency) else { return nil }
-            return OtherAccount(id: a.account, name: a.name, kind: a.kind, lastSeen: snap.capturedAt, history: h, snapshot: snap)
+    /// The history split by account and the numbers made ready, kept until one of the things they come
+    /// from changes (each clears `derived`), so they never lag behind and a fetch works them out once.
+    private var derived: (reading: AccountReading, others: [OtherAccount])?
+    private var accountViews: (reading: AccountReading, others: [OtherAccount]) {
+        if let derived { return derived }
+        let reading = AccountReading(numbers, history: history, log: accountLog, seenReset: seenReset)
+        var others: [OtherAccount] = []
+        if let me = accountLog.current.map({ accountLog.owner($0.account) }) {
+            let currency = numbers?.window("extra_usage")?.spend?.limit.currency ?? "USD"
+            others = accountLog.accounts.filter { $0.account != me }.compactMap { a in
+                let h = history.history(for: a.account, in: accountLog)
+                guard let snap = accountLog.snapshot(for: a.account, history: h, currency: currency) else { return nil }
+                return OtherAccount(id: a.account, name: a.name, kind: a.kind, lastSeen: snap.capturedAt, history: h, snapshot: snap)
+            }
         }
+        derived = (reading, others)
+        return (reading, others)
     }
     /// Claude Code activity on this Mac, for estimating stretches of the budget with no recorded history.
     @Published private(set) var logWeights: [UsageWeight] = []
     private var logsCovered: [ClosedRange<Date>] = []
     private var readingLogs = false
     /// The last month start at which the app saw the budget reset (kept apart from the history).
-    private var seenReset: Date?
+    private var seenReset: Date? { didSet { derived = nil } }
     private static let seenResetKey = "budgetResetSeen"
 
     static let interval: TimeInterval = 5 * 60
@@ -381,9 +389,9 @@ final class UsageModel: ObservableObject {
 
     init(preview: UsageSnapshot? = nil, problem: String? = nil, saved: Bool = false, signedOut previewSignedOut: Bool = false,
          history previewHistory: UsageHistory? = nil, logWeights previewLogs: [UsageWeight]? = nil,
-         accounts previewAccounts: AccountLog? = nil) {
+         accounts previewAccounts: AccountLog? = nil, seenReset previewSeenReset: Date? = nil) {
         if let preview {
-            snapshot = preview; oauthProblem = problem; showingSaved = saved; signedOut = previewSignedOut
+            numbers = preview; seenReset = previewSeenReset; oauthProblem = problem; showingSaved = saved; signedOut = previewSignedOut
             if let previewHistory {
                 history = previewHistory; logWeights = previewLogs ?? []
             } else if preview.isBudgetOnly {
@@ -392,18 +400,16 @@ final class UsageModel: ObservableObject {
                 history = UsageHistory.sample(for: preview)   // Pro/Max: no log estimates (see HistoryChart)
             }
             if let previewAccounts { accountLog = previewAccounts }
-            refreshAccountViews()
             return
         }
         history = UsageHistory.load()
         accountLog = AccountLog.load() ?? AccountLog()
-        refreshAccountViews()
         persistsHistory = true
         SignInNotifier.shared.start(model: self)
         seenReset = UserDefaults.standard.object(forKey: Self.seenResetKey) as? Date
         // The last good numbers, until the first fetch succeeds; the footer says how old they are.
         if let saved = LastUsage.load() {
-            snapshot = saved.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory).withExtraForecast(from: accountHistory)
+            numbers = saved
             showingSaved = true
         }
         refresh()
@@ -472,13 +478,13 @@ final class UsageModel: ObservableObject {
                     AppLog.write("five_hour $ fields now sent: \(f)")
                     UserDefaults.standard.set(true, forKey: Self.sessionDollarsLoggedKey)
                 }
+                numbers = snap
                 recordHistory(snap)
                 updateSeenReset()
-                snapshot = snap.confirmingAssumedReset(seen: seenReset).withPriorPace(from: accountHistory).withExtraForecast(from: accountHistory)
                 showingSaved = false
                 error = nil
             } else {
-                showingSaved = snapshot != nil
+                showingSaved = numbers != nil
                 error = oauthProblem ?? "No usage data"
             }
             SignInNotifier.shared.update(signedOut: signedOut, savedAt: snapshot?.capturedAt)
@@ -590,7 +596,6 @@ final class UsageModel: ObservableObject {
         noteAccount(snap)
         let before = history.points.count
         history.record(snap)
-        refreshAccountViews()
         readLogsForGaps(snap)
         guard persistsHistory, history.points.count != before || before == 0 else { return }
         let copy = history
@@ -617,7 +622,7 @@ final class UsageModel: ObservableObject {
     /// Remembers a reset seen at 00:00 UTC on the 1st; forgets it when one is seen at another time.
     private func updateSeenReset() {
         guard persistsHistory else { return }
-        switch accountHistory.seenBudgetReset() {
+        switch reading.history.seenBudgetReset() {
         case .monthStart(let t) where seenReset.map({ t > $0 }) ?? true:
             seenReset = t
             UserDefaults.standard.set(t, forKey: Self.seenResetKey)
@@ -641,7 +646,7 @@ final class UsageModel: ObservableObject {
     /// (before it first ran, while the Mac was off). Each stretch is read once, off the main actor.
     private func readLogsForGaps(_ snap: UsageSnapshot) {
         guard persistsHistory, !readingLogs, let period = Self.budgetPeriod(snap) else { return }
-        let pts = accountHistory.budgetSeries(period.key, periodStart: period.start)
+        let pts = reading.history.budgetSeries(period.key, periodStart: period.start)
         let missing = UsageHistory.gaps(in: pts, periodStart: period.start).filter { g in
             !logsCovered.contains { $0.contains(g.start) && $0.contains(g.end) }
         }

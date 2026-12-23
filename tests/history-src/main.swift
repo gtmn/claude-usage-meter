@@ -177,6 +177,11 @@ check("a month's local days in New York: 1 to 30 Nov (the reset is at 19:00 on 3
 check("a month's UTC days are its calendar days",
       UsageHistory.periodDays(start: at("2026-11-01 00:00"), end: at("2026-12-01 00:00"), calendar: cal).count == 30)
 
+/// The account reading of `s`, with nothing else known unless given.
+func reading(_ s: UsageSnapshot, _ h: UsageHistory = UsageHistory(), log: AccountLog = AccountLog(), seen: Date? = nil) -> AccountReading {
+  AccountReading(s, history: h, log: log, seenReset: seen)
+}
+
 // Seeing the budget reset: a fall close to 00:00 UTC on the 1st confirms the assumed date.
 func seen(_ pts: [HistoryPoint]) -> SeenReset { UsageHistory(points: pts).seenBudgetReset() }
 check("a fall at 00:00 UTC on the 1st confirms the reset",
@@ -197,10 +202,10 @@ check("the newest fall wins",
 let budget = Spend(used: Money(minor: 100, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
 let assumed = UsageSnapshot(source: .oauth, capturedAt: at("2026-12-02 10:00"), windows: [
   UsageWindow(key: "extra_usage", percent: 0.05, resetsAt: at("2027-01-01 00:00"), spend: budget, resetIsAssumed: true)])
-let confirmed = assumed.confirmingAssumedReset(seen: at("2026-12-01 00:00")).window("extra_usage")
+let confirmed = reading(assumed, seen: at("2026-12-01 00:00")).snapshot?.window("extra_usage")
 check("a seen reset drops (assumed) and keeps the date",
       confirmed?.resetIsAssumed == false && confirmed?.resetSeen == at("2026-12-01 00:00") && confirmed?.resetsAt == at("2027-01-01 00:00"))
-check("nothing seen: still assumed", assumed.confirmingAssumedReset(seen: nil).window("extra_usage")?.resetIsAssumed == true)
+check("nothing seen: still assumed", reading(assumed, seen: nil).snapshot?.window("extra_usage")?.resetIsAssumed == true)
 var withFields = assumed; withFields.sessionDollarFields = "limit_dollars: number"
 let fromStatusLine = UsageSnapshot(source: .statusLine, capturedAt: at("2026-12-02 10:00"), windows: [
   UsageWindow(key: "extra_usage", percent: 0.05, resetsAt: at("2027-01-01 00:00"), spend: budget)])
@@ -210,7 +215,7 @@ var weekly = budget; weekly.period = "weekly"
 let weeklySnap = UsageSnapshot(source: .oauth, capturedAt: at("2026-12-02 10:00"), windows: [
   UsageWindow(key: "extra_usage", percent: 0.05, resetsAt: at("2026-12-07 00:00"), spend: weekly, resetIsAssumed: true)])
 check("a monthly reset says nothing about a weekly budget",
-      weeklySnap.confirmingAssumedReset(seen: at("2026-12-01 00:00")).window("extra_usage")?.resetIsAssumed == true)
+      reading(weeklySnap, seen: at("2026-12-01 00:00")).snapshot?.window("extra_usage")?.resetIsAssumed == true)
 
 // Last period's pace: early projections start from it instead of "Too early to project".
 let dec = UsageWindow(key: "extra_usage", percent: 0.75, resetsAt: at("2027-01-01 00:00"),
@@ -317,7 +322,6 @@ LastUsage.save(Data(offResponse.utf8), capturedAt: at("2026-11-12 18:00"), to: l
 check("…and extra usage stays off when it was off", LastUsage.load(from: lastURL, now: at("2026-11-12 19:00"))?.window("extra_usage") == nil)
 try? FileManager.default.removeItem(at: lastURL)
 
-print(failures == 0 ? "history: all passed" : "history: \(failures) failed")
 // The menu bar's amount: whole units, rounded down (what has been spent, not more), no thousands separator.
 check("whole units for the menu bar",
       Money(minor: 41280, exponent: 2, currency: "USD").wholeUnits == "$412"
@@ -453,17 +457,17 @@ let weekFilled = UsageHistory(points: [
   HistoryPoint(t: at("2026-12-02 10:50"), key: "seven_day", percent: 100),
   HistoryPoint(t: at("2026-12-02 10:50"), key: "extra_usage", percent: 24.8, usedMinor: 1240),
 ])
-check("extra usage rose since the week filled: using", extraSnap(extra50).extraAtFull(fullWeek, history: weekFilled) == .using(extra50))
+check("extra usage rose since the week filled: using", reading(extraSnap(extra50), weekFilled).extraAtFull(fullWeek) == .using(extra50))
 check("…its line", ExtraAtFull.using(extra50).line == "Now on extra usage · $12.40 of $50.00 used, $37.60 left")
-check("nothing spent since it filled: available", extraSnap(Spend(used: usd(300), limit: usd(5000))).extraAtFull(fullWeek, history: weekFilled)
+check("nothing spent since it filled: available", reading(extraSnap(Spend(used: usd(300), limit: usd(5000))), weekFilled).extraAtFull(fullWeek)
       == .available(Spend(used: usd(300), limit: usd(5000))))
-check("no history: available", extraSnap(extra50).extraAtFull(fullWeek, history: UsageHistory()) == .available(extra50))
+check("no history: available", reading(extraSnap(extra50), UsageHistory()).extraAtFull(fullWeek) == .available(extra50))
 let spentAll = Spend(used: usd(5000), limit: usd(5000), limitReached: true)
-check("its limit reached too: used up", extraSnap(spentAll).extraAtFull(fullWeek, history: weekFilled) == .usedUp(spentAll))
-check("turned off: off", extraSnap(nil, enabled: false).extraAtFull(fullWeek, history: weekFilled) == .off)
-check("no extra usage and nothing said: nothing", extraSnap(nil, enabled: nil).extraAtFull(fullWeek, history: weekFilled) == nil)
+check("its limit reached too: used up", reading(extraSnap(spentAll), weekFilled).extraAtFull(fullWeek) == .usedUp(spentAll))
+check("turned off: off", reading(extraSnap(nil, enabled: false), weekFilled).extraAtFull(fullWeek) == .off)
+check("no extra usage and nothing said: nothing", reading(extraSnap(nil, enabled: nil), weekFilled).extraAtFull(fullWeek) == nil)
 let notFull = UsageWindow(key: "seven_day", percent: 80, resetsAt: fullWeek.resetsAt)
-check("a limit below 100%: nothing", extraSnap(extra50, week: notFull).extraAtFull(notFull, history: weekFilled) == nil)
+check("a limit below 100%: nothing", reading(extraSnap(extra50, week: notFull), weekFilled).extraAtFull(notFull) == nil)
 let enabledResponse = #"{"seven_day":{"utilization":100,"resets_at":"2026-12-03T04:00:00Z"},"spend":{"enabled":false,"used":{"amount_minor":0,"currency":"USD","exponent":2},"limit":{"amount_minor":2000,"currency":"USD","exponent":2},"balance":{"amount_minor":777}},"limits":[]}"#
 LastUsage.save(Data(enabledResponse.utf8), capturedAt: at("2026-12-02 11:00"), to: lastURL)
 check("whether extra usage is on is saved and read back", LastUsage.load(from: lastURL, now: at("2026-12-02 11:05"))?.extraEnabled == false)
@@ -493,16 +497,54 @@ func extraNow(week: Double, weekReset: String) -> UsageSnapshot {
     UsageWindow(key: "seven_day", percent: week, resetsAt: at(weekReset)),
     UsageWindow(key: "extra_usage", percent: spend10.percent, resetsAt: at("2027-01-01 00:00"), spend: spend10)])
 }
-let calmForecast = extraNow(week: 4, weekReset: "2026-12-10 04:00").withExtraForecast(from: fh).window("extra_usage")?.forecast
+let calmForecast = reading(extraNow(week: 4, weekReset: "2026-12-10 04:00"), fh).snapshot?.window("extra_usage")?.forecast
 check("forecast: about $1 an hour at 100%", abs((calmForecast?.perHour ?? 0) - 100) < 10)
 // 10 h of 672 at 100%; after the 10 Dec reset 524 h → about 7.8 h more: $10 + $7.80 of $50.
 check("forecast: a calm week lands near 36%, not an even-pace 160%", abs((calmForecast?.endPercent ?? 0) - 35.6) < 1.5)
 check("forecast: calm, no run-out", calmForecast?.runsOutAt == nil)
-let busy = extraNow(week: 90, weekReset: "2026-12-05 12:00").withExtraForecast(from: fh).window("extra_usage")
+let busy = reading(extraNow(week: 90, weekReset: "2026-12-05 12:00"), fh).snapshot?.window("extra_usage")
 check("forecast: the week running out adds its hours at 100% before its reset", (busy?.forecast?.hoursAhead ?? 0) > (calmForecast?.hoursAhead ?? 0) + 7)
 let noRise = forecastHistory(fullFrom: at("2026-12-01 00:00"), fullHours: 10, extraRise: 0)
-let unknown = extraNow(week: 4, weekReset: "2026-12-10 04:00").withExtraForecast(from: noRise).window("extra_usage")
+let unknown = reading(extraNow(week: 4, weekReset: "2026-12-10 04:00"), noRise).snapshot?.window("extra_usage")
 check("forecast: nothing spent at 100% yet: no projection", unknown?.forecast?.endPercent == nil && unknown?.projectedPercentAtReset(now: at("2026-12-04 12:00")) == nil)
 check("…and the outlook says why", unknown?.outlook(now: at("2026-12-04 12:00")).hasPrefix("Spent only while") == true)
 
+// Another account's amounts are another counter: the step at a switch is never spending.
+let switchLog = AccountLog(periods: [AccountPeriod(account: "old", name: nil, since: at("2026-12-01 00:00"), kind: .limits),
+                                     AccountPeriod(account: "new", name: nil, since: at("2026-12-02 10:00"), kind: .limits)])
+var carriedLog = switchLog; carriedLog.carryOver("old", into: "new")
+func atFull(_ t: String, _ minor: Int64) -> [HistoryPoint] {
+  [HistoryPoint(t: at("2026-12-02 " + t), key: "seven_day", percent: 100),
+   HistoryPoint(t: at("2026-12-02 " + t), key: "extra_usage", percent: 1, usedMinor: minor)]
+}
+let bothFull = UsageHistory(points: atFull("09:00", 0) + atFull("09:50", 0) + atFull("10:10", 1240) + atFull("10:50", 1240))
+check("switched with both accounts full: the other one's amount isn't compared",
+      reading(extraSnap(extra50), bothFull, log: switchLog).extraAtFull(fullWeek) == .available(extra50))
+check("…nor when it was carried over",
+      reading(extraSnap(extra50), bothFull, log: carriedLog).extraAtFull(fullWeek) == .available(extra50))
+let roseSince = UsageHistory(points: atFull("09:00", 9000) + atFull("09:50", 9000) + atFull("10:10", 300) + atFull("10:50", 1240))
+check("…but its own rise since the switch is: using",
+      reading(extraSnap(extra50), roseSince, log: carriedLog).extraAtFull(fullWeek) == .using(extra50))
+var stepOnly = extraSnap(extra50)
+stepOnly = stepOnly.with(windows: [fullWeek, UsageWindow(key: "extra_usage", percent: extra50.percent, resetsAt: at("2027-01-01 00:00"), spend: extra50)])
+check("the forecast doesn't take the step at a switch for spending",
+      reading(stepOnly, bothFull, log: carriedLog).snapshot?.window("extra_usage")?.forecast?.perHour == nil)
+
+// Carrying an account over brings its pace; separating it takes the pace away again.
+let earlierWeek = UsageHistory(points: stride(from: 0, through: 160, by: 4).map {
+  HistoryPoint(t: at("2026-11-23 05:00").addingTimeInterval(Double($0) * 3600), key: "seven_day", percent: Double($0) / 4) })
+let newWeek = UsageSnapshot(source: .oauth, capturedAt: at("2026-11-30 11:00"),
+                            windows: [UsageWindow(key: "seven_day", percent: 1, resetsAt: at("2026-12-07 05:00"))])
+var moved = AccountLog(periods: [AccountPeriod(account: "old", name: nil, since: at("2026-11-01 00:00"), kind: .limits),
+                                 AccountPeriod(account: "new", name: nil, since: at("2026-11-30 06:00"), kind: .limits)])
+func pace(_ log: AccountLog) -> Double? { reading(newWeek, earlierWeek, log: log).snapshot?.window("seven_day")?.priorPace }
+check("another account's pace isn't this one's", pace(moved) == nil)
+moved.carryOver("old", into: "new")
+check("carried over: its last week's pace counts", pace(moved) != nil)
+moved.separate("old")
+check("separated again: it doesn't", pace(moved) == nil)
+check("no numbers yet: the account's own history all the same",
+      AccountReading(nil, history: bothFull, log: switchLog).history.points.count == 4)
+
+print(failures == 0 ? "history: all passed" : "history: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

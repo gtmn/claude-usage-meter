@@ -777,7 +777,7 @@ struct UsageRows: View {
                                       budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: ctx.date,
                                       asOf: model.showingSaved ? model.snapshot?.capturedAt : nil,
                                       sameResetAs: i > 0 ? WindowRow.sameReset(w, above: windows[i - 1]) : nil,
-                                      extra: model.snapshot?.extraAtFull(w, history: model.history))
+                                      extra: model.reading.extraAtFull(w))
                         }
                         HistoryChart(model: model, now: ctx.date)
                             .padding(.top, 2)
@@ -838,7 +838,7 @@ struct WindowRow: View {
     var asOf: Date? = nil
     /// The row above resets at the same time: "the week" (see `UsageWindow.popupLine`).
     var sameResetAs: String? = nil
-    /// At 100%: whether extra usage carries on (see `UsageSnapshot.extraAtFull`), on a line of its own.
+    /// At 100%: whether extra usage carries on (see `AccountReading.extraAtFull`), on a line of its own.
     var extra: ExtraAtFull? = nil
     /// "· 62% of time" after the line (a setting, on by default; the pace tick shows it too).
     static let timeUsedKey = "popupShowsTimeUsed"

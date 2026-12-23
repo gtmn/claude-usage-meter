@@ -264,7 +264,7 @@ private struct ChartPlan {
 
     /// The signed-in account's own charts.
     func own() -> [ChartItem] {
-        Self.charts(snapshot, history: model.accountHistory, logWeights: model.accountLogWeights, now: now, frozen: false,
+        Self.charts(snapshot, history: model.reading.history, logWeights: model.accountLogWeights, now: now, frozen: false,
                     extra: extra, id: "me")
     }
 
@@ -316,7 +316,7 @@ private struct ChartPlan {
         } : []
         if s.hasOwnBudget, let w = s.window("extra_usage") {
             mine.append(ChartItem(id: "me-money", kind: .budget(BudgetHistoryChart(
-                window: w, history: model.accountHistory, logWeights: s.isBudgetOnly ? model.accountLogWeights : [], now: now,
+                window: w, history: model.reading.history, logWeights: s.isBudgetOnly ? model.accountLogWeights : [], now: now,
                 others: money.map(Self.overlay), name: myName))))
         } else if !budgetsInLimits, let first = money.first, myExtra == nil, let w = first.snapshot.window("extra_usage") {
             lead(first, "money", .budget(BudgetHistoryChart(window: w, history: first.history, logWeights: [], now: first.lastSeen, frozen: true,
@@ -327,7 +327,7 @@ private struct ChartPlan {
         let weeklyOverlays = weekly.map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) }
         if Self.weekly(s) {
             mine.append(ChartItem(id: "me-limits", kind: .limits(LimitsHistoryChart(
-                history: model.accountHistory, week: s.window("seven_day"), session: s.window("five_hour"),
+                history: model.reading.history, week: s.window("seven_day"), session: s.window("five_hour"),
                 extra: extra.together ? s.extraUsage : nil, extraView: extra, now: now,
                 models: Self.models(s), modelWeek: Self.modelWeek(s), others: weeklyOverlays + budgetOverlays,
                 name: myName))))
@@ -341,7 +341,7 @@ private struct ChartPlan {
         // Other accounts' extra usage stays in their own view: money on top of a plan isn't a budget.
         if let w = myExtra {
             mine.append(ChartItem(id: "me-extra", kind: .budget(BudgetHistoryChart(
-                window: w, history: model.accountHistory, logWeights: [], now: now, extra: true, extraView: extra,
+                window: w, history: model.reading.history, logWeights: [], now: now, extra: true, extraView: extra,
                 others: money.map(Self.overlay), name: myName))))
         }
         // A budget in another currency: its own charts.
