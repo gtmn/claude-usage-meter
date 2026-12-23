@@ -493,6 +493,18 @@ options that were ruled out, so they aren't tried again.
   periods stay in `accounts.json`, a carry-over is one entry. Only offered between accounts with the
   same kind of limit: carried into an account of another kind, the history would be there but not
   drawn (a budget account's charts don't show a week).
+- **One account reading, always up to date** (2026-12-23). The signed-in account's numbers need three steps
+  in a set order (an assumed reset confirmed, last period's pace, extra usage's forecast) and that
+  account's own history. Three callers repeated the steps and one passed every account's history: with the
+  old and the new account both at 100%, the popup could say "Now on extra usage" with nothing new spent.
+  `AccountReading` (Accounts.swift) does it in one place, its steps private, again whenever the numbers,
+  the history, the accounts or the reset seen change; before, Carry over and Separate only reached the
+  projections with the next fetch. Sample renders go through it too, so their extra usage is projected
+  as in the app. Only for the signed-in account: the others have no projection (above).
+- **The step in the amounts at an account switch isn't spending** (2026-12-23), also with the earlier account
+  carried over: two accounts' extra usage are two counters. "Now on extra usage" compares the signed-in
+  account's own amounts, and the forecast's cost of an hour at 100% leaves the step out. The pace and the
+  charts keep the joined history: that's what carrying over is for.
 - **Extra usage sent without utilization** (2026-12-02; first read as "a budget sent only as `spend`").
   An Enterprise seat with a 5-hour session sends `extra_usage` with `is_enabled: true`, its
   `monthly_limit` and `used_credits`, but `utilization: null`, which the app skipped (only objects with

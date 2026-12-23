@@ -19,6 +19,8 @@ what was ruled out) and `docs/BACKLOG.md` (what's next).
   they show account names.
 - Never print, log or refresh the Claude Code OAuth token; read it only via `/usr/bin/security`.
   No personal data in external requests.
+- Before merging to `main`: `./test.sh` and `MenuBar/build.sh` on the Mac at hand (no CI machine; GitHub runs the
+  tests again on every push to `main` that changes more than docs). Fixes go into the commit they belong to, not on top.
 - Commit as `gtmn <3950572+gtmn@users.noreply.github.com>`; branch, then fast-forward merge; push over SSH.
   Don't change `gh` auth. Don't commit in the dotfiles repo from here.
 
