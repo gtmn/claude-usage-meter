@@ -580,7 +580,7 @@ final class UsageModel: ObservableObject {
         NSLog("UsageMeter: %@", line)
         guard renewed else { return NudgeResult(outcome: outcome, renewed: false) }
         do {
-            return NudgeResult(snapshot: try await reader.fetchOAuth(), outcome: outcome, renewed: true)
+            return NudgeResult(snapshot: try await reader.fetchOAuth(saveResponseTo: LastUsage.defaultURL), outcome: outcome, renewed: true)
         } catch {
             return NudgeResult(outcome: outcome, renewed: true, retryError: error)
         }
