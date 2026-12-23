@@ -18,10 +18,7 @@ struct UsageMeterApp: App {
             PreviewRenderer.run(output: args[i + 1], live: args.contains("live"), offline: args.contains("offline"),
                                 enterprise: args.contains("enterprise"))
         }
-        MenuBarImage.ExtraShow.migrate(.standard)
-        MenuBarImage.ExtraLook.migrate(.standard)
-        MenuBarImage.ExtraPreset.migrate(.standard)
-        MenuBarImage.ExtraValue.migrate(.standard)
+        MenuBarImage.migrate(.standard)
     }
 
     var body: some Scene {

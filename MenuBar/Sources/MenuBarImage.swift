@@ -106,6 +106,16 @@ enum MenuBarImage {
         }
     }
 
+    /// Settings saved by earlier versions, brought up to date at every start, in this order.
+    static func migrate(_ d: UserDefaults) {
+        // Read first: `ExtraLook.migrate` saves the default Number, which nobody chose.
+        let numberChosen = [ExtraLook.numberKey, Options.Key.budgetAs].contains { d.object(forKey: $0) != nil }
+        ExtraShow.migrate(d)
+        ExtraLook.migrate(d)
+        ExtraPreset.migrate(d, numberChosen: numberChosen)
+        ExtraValue.migrate(d)
+    }
+
     /// The Indicator setting: Bars, Circle (rings; saved as "compact", its earlier name), Dots (text
     /// with a pace dot), Gauge (saved as "icon"; a gauge in the pace colour) or Off (the text alone;
     /// saved as "text").
@@ -239,13 +249,14 @@ enum MenuBarImage {
                     + (projectionOn ? ["projection"] : []) + (show == .risk ? ["at risk"] : [])).joined(separator: " · ")
         }
         /// Counts and Unit are one setting for the menu bar item and the chart since 0.2.5: before, the
-        /// chart had its own. The menu bar's win (a Number set to Amount makes the chart $ too).
+        /// chart had its own. The menu bar's win (a Number set to Amount makes the chart $ too), but a
+        /// Number never chosen leaves the chart's unit as it is: unset, $ on its own chart.
         static let sharedKey = "extraSharedChoices"
-        static func migrate(_ d: UserDefaults) {
+        static func migrate(_ d: UserDefaults, numberChosen: Bool = true) {
             guard !d.bool(forKey: sharedKey) else { return }
             d.set(true, forKey: sharedKey)
             if let counts = d.string(forKey: ExtraShow.countsKey) { d.set(counts, forKey: "extraUsageShows") }
-            if let number = d.string(forKey: ExtraLook.numberKey), number != "off" {
+            if numberChosen, let number = d.string(forKey: ExtraLook.numberKey), number != "off" {
                 d.set(number == "amount" ? "money" : "percent", forKey: "extraUsageUnit")
             }
         }

@@ -122,7 +122,9 @@ options that were ruled out, so they aren't tried again.
   Customise…, in a popover per group (folded in place they still made the popup grow and shrink); a combination no look makes shows as a Custom tile with the user's own item.
   Extra usage's Counts and Unit became one setting for its item and its chart (they could disagree:
   Left in the menu bar, Used in the chart, or an Amount item beside a % chart); on the first start of
-  0.2.5 the menu bar's choices win (`ExtraPreset.migrate`). The chart keeps room for end labels only
+  0.2.5 the menu bar's choices win (`ExtraPreset.migrate`). Only a chosen Number counts (2026-12-24): a
+  fresh install's saved default (%) used to turn its own chart to % too. Until a unit is picked, the item
+  is in %, its own chart in $, and the Unit switch shows the item's. The chart keeps room for end labels only
   when a line ends in its last 20%: mid-week the labels sit inside, and the room was an uneven margin
   (no room at all since 2026-12-10, see "The chart's plot runs to the right edge" under Popup).
 - **Used up: out, `$0` or `$–`** (2026-12-10), a switch in the extra usage item's Customise. "out" stays

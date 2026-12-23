@@ -514,7 +514,7 @@ struct MenuBarSettings: View {
 
     /// The menu bar Number's value for the shared Unit: "amount" for money, else "percent".
     private var unitNumber: String {
-        // Never set (renders, before the 0.2.5 migration ran): the menu bar's number decides.
+        // Never set (nobody chose a unit, and in renders): the menu bar's number decides.
         if extraUnit == "auto", extraNumber == "percent" || extraNumber == "amount" { return extraNumber }
         return ExtraUsageView(place: extraPlace, shows: extraChartShows, unit: extraUnit).percent ? "percent" : "amount"
     }

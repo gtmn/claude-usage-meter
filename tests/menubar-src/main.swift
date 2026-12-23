@@ -120,6 +120,29 @@ shared.set("percent", forKey: Look.numberKey); EP.migrate(shared)
 check("migrate: only once", shared.string(forKey: "extraUsageUnit") == "money")
 shared.removePersistentDomain(forName: "local.usagemeter.tests.shared")
 
+// All migrations in the app's order: only a chosen Number sets the chart's unit, not the default they save.
+/// The chart's unit after `starts` starts of the app, from settings saved before the first.
+func unitAfterStart(_ saved: [String: Any], starts: Int = 1) -> String? {
+    let suite = "local.usagemeter.tests.start"
+    let d = UserDefaults(suiteName: suite)!
+    d.removePersistentDomain(forName: suite)
+    defer { d.removePersistentDomain(forName: suite) }
+    for (k, v) in saved { d.set(v, forKey: k) }
+    for _ in 0..<starts { MenuBarImage.migrate(d) }
+    return d.string(forKey: "extraUsageUnit")
+}
+check("fresh install: the chart's unit stays unset (its own chart in $)", unitAfterStart([:]) == nil)
+check("fresh install: still unset on the second start", unitAfterStart([:], starts: 2) == nil)
+check("no Number chosen: the chart's own unit is kept", unitAfterStart(["extraUsageUnit": "money"]) == "money")
+check("a Number chosen as % or Amount sets the chart's unit",
+      unitAfterStart([Look.numberKey: "percent"]) == "percent" && unitAfterStart([Look.numberKey: "amount", "extraUsageUnit": "percent"]) == "money")
+check("so does Extra as from before the item had its own Number",
+      unitAfterStart([Key.budgetAs: "amount"]) == "money" && unitAfterStart([Key.budgetAs: "percent"]) == "percent")
+check("Number off keeps the chart's own unit", unitAfterStart([Look.numberKey: "off", "extraUsageUnit": "percent"]) == "percent")
+check("already migrated: the saved unit is kept",
+      unitAfterStart([EP.sharedKey: true, Look.numberKey: "percent", "extraUsageUnit": "percent"]) == "percent"
+      && unitAfterStart([EP.sharedKey: true, Look.numberKey: "percent", "extraUsageUnit": "money"]) == "money")
+
 // Stacked amounts: a pair left-aligned (the $ signs line up), a fraction right-aligned.
 check("a used/left pair is left-aligned", MenuBarImage.stackedMoney([["$", "$12 used", "", ""], ["", "$37 left", "", ""]]))
 check("a fraction is right-aligned", !MenuBarImage.stackedMoney([["$", "$12 used", "", ""], ["", MenuBarImage.overLine + "$50 limit", "", ""]]))
