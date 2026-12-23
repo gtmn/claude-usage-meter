@@ -201,6 +201,11 @@ let confirmed = assumed.confirmingAssumedReset(seen: at("2026-12-01 00:00")).win
 check("a seen reset drops (assumed) and keeps the date",
       confirmed?.resetIsAssumed == false && confirmed?.resetSeen == at("2026-12-01 00:00") && confirmed?.resetsAt == at("2027-01-01 00:00"))
 check("nothing seen: still assumed", assumed.confirmingAssumedReset(seen: nil).window("extra_usage")?.resetIsAssumed == true)
+var withFields = assumed; withFields.sessionDollarFields = "limit_dollars: number"
+let fromStatusLine = UsageSnapshot(source: .statusLine, capturedAt: at("2026-12-02 10:00"), windows: [
+  UsageWindow(key: "extra_usage", percent: 0.05, resetsAt: at("2027-01-01 00:00"), spend: budget)])
+check("a reset from the status line keeps the session's $ fields",
+      UsageReader.confirmingBudgetReset(withFields, from: fromStatusLine, now: at("2026-12-02 10:00")).sessionDollarFields == "limit_dollars: number")
 var weekly = budget; weekly.period = "weekly"
 let weeklySnap = UsageSnapshot(source: .oauth, capturedAt: at("2026-12-02 10:00"), windows: [
   UsageWindow(key: "extra_usage", percent: 0.05, resetsAt: at("2026-12-07 00:00"), spend: weekly, resetIsAssumed: true)])

@@ -308,9 +308,7 @@ extension UsageSnapshot {
         var ws = windows
         ws[i] = ws[i].withReset(ws[i].resetsAt, assumed: false)
         ws[i].resetSeen = seen
-        return UsageSnapshot(source: source, capturedAt: capturedAt, windows: ws,
-                             serverPace: serverPace, serverIndicator: serverIndicator, severity: severity,
-                             extraEnabled: extraEnabled)
+        return with(windows: ws)
     }
 }
 
@@ -377,9 +375,7 @@ extension UsageSnapshot {
             w.priorPace = prior?.pace; w.priorPeriodsBack = prior?.back ?? 1
             return w
         }
-        return UsageSnapshot(source: source, capturedAt: capturedAt, windows: ws,
-                             serverPace: serverPace, serverIndicator: serverIndicator, severity: severity,
-                             extraEnabled: extraEnabled)
+        return with(windows: ws)
     }
 }
 
@@ -639,8 +635,6 @@ extension UsageSnapshot {
         }
         var ws = windows
         ws[i].forecast = f
-        return UsageSnapshot(source: source, capturedAt: capturedAt, windows: ws,
-                             serverPace: serverPace, serverIndicator: serverIndicator, severity: severity,
-                             extraEnabled: extraEnabled)
+        return with(windows: ws)
     }
 }

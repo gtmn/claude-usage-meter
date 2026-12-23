@@ -472,7 +472,7 @@ public struct UsageSnapshot {
     public enum Source: String { case oauth, statusLine = "status-line" }
     public let source: Source
     public let capturedAt: Date
-    public let windows: [UsageWindow]
+    public private(set) var windows: [UsageWindow]
     /// Server-side `pace` / `indicator` objects (OAuth only). Observed as null so far;
     /// kept raw so the app can show them once Anthropic fills them in.
     public var serverPace: Any? = nil
@@ -489,6 +489,9 @@ public struct UsageSnapshot {
     public var extraEnabled: Bool? = nil
 
     public func window(_ key: String) -> UsageWindow? { windows.first { $0.key == key } }
+
+    /// The same snapshot with other windows. Copied, not rebuilt, so no field gets lost on the way.
+    func with(windows: [UsageWindow]) -> UsageSnapshot { var s = self; s.windows = windows; return s }
 }
 
 public enum UsageError: Error, CustomStringConvertible {
@@ -668,9 +671,7 @@ public final class UsageReader {
         else { return snap }
         var windows = snap.windows
         windows[i] = windows[i].withReset(reset, assumed: false, period: seen.spend?.period)
-        return UsageSnapshot(source: snap.source, capturedAt: snap.capturedAt, windows: windows,
-                             serverPace: snap.serverPace, serverIndicator: snap.serverIndicator,
-                             severity: snap.severity, extraEnabled: snap.extraEnabled)
+        return snap.with(windows: windows)
     }
 
     /// Raw response body (usage data only; contains no credentials).
@@ -904,9 +905,7 @@ public enum LastUsage {
               let snap = try? UsageReader.parseOAuth(raw, now: Date(timeIntervalSince1970: t)) else { return nil }
         let current = snap.windows.filter { w in w.resetsAt.map { now < $0 } ?? true }
         guard !current.isEmpty else { return nil }
-        return UsageSnapshot(source: snap.source, capturedAt: snap.capturedAt, windows: current,
-                             serverPace: snap.serverPace, serverIndicator: snap.serverIndicator,
-                             severity: snap.severity, extraEnabled: snap.extraEnabled)
+        return snap.with(windows: current)
     }
 }
 
