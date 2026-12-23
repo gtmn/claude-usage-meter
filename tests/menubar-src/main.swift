@@ -62,6 +62,20 @@ check("When at risk: shown once used up", MenuBarImage.ExtraShow.risk.shows(spen
 check("When used still shows from the first cent", MenuBarImage.ExtraShow.used.shows(calm))
 check("used up: the row says out", MenuBarImage.Row(spent, label: "$", now: Date()).out && !MenuBarImage.Row(fast, label: "$", now: Date()).out)
 
+// Saved numbers: time left and early run at the pace up to the fetch, as the projection does. 60% of a
+// week 3 days in, fetched after 2: at 30% a day it runs out 1⅓ days after the fetch, 8 hours from now.
+let noon = Date(timeIntervalSince1970: 1_800_000_000)
+let savedWeek = UsageWindow(key: "seven_day", percent: 60, resetsAt: noon.addingTimeInterval(4 * 86400))
+func aheadText(_ aheadAs: MenuBarImage.AheadAs, fetched hoursAgo: Double?) -> String {
+    let row = MenuBarImage.Row(savedWeek, label: "7d", now: noon, asOf: hoursAgo.map { noon.addingTimeInterval(-$0 * 3600) })
+    let o = MenuBarImage.Options(pace: true, ahead: true, aheadAs: aheadAs, budgetAs: .percent, projection: .off)
+    return MenuBarImage.cells(row, o, label: true).last!
+}
+check("just fetched: 2d left, 2d early", aheadText(.left, fetched: nil) == "2d left" && aheadText(.early, fetched: nil) == "2d early")
+check("saved numbers: time left at the pace up to the fetch", aheadText(.left, fetched: 24) == "8h left")
+check("saved numbers: early at the pace up to the fetch", aheadText(.early, fetched: 24) == "3.5d early")
+check("saved numbers past their runout: the shortest time left", aheadText(.left, fetched: 36) == "1h left")
+
 // Fable (a model's own week), beside the 7 d week or without one: When used hides it at 0%.
 let week7 = UsageWindow(key: "seven_day", percent: 40, resetsAt: Date().addingTimeInterval(86400))
 let fable0 = UsageWindow(key: "seven_day_fable", percent: 0, resetsAt: week7.resetsAt)

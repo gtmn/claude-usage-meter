@@ -92,7 +92,7 @@ enum MenuBarImage {
             }
             if !(w.percent < 99.5) {
                 resetsInWhenFull = w.resetsAt.map { max($0.timeIntervalSince(now), 0) }
-            } else if let hit = w.projectedLimitAt(now: now) {
+            } else if let hit = w.projectedLimitAt(now: min(asOf ?? now, now)) {
                 runsOutIn = max(hit.timeIntervalSince(now), 0)
                 runsOutEarly = w.resetsAt.map { max($0.timeIntervalSince(hit), 0) }
             }
