@@ -275,6 +275,19 @@ options that were ruled out, so they aren't tried again.
 
 ## Popup
 
+- **The charts draw less, and only when they changed** (2026-12-24). The popup opened slowly, most of all with the
+  chart on Month and other work on the Mac. Counted in CPU instructions, which the Mac's load doesn't change (24 days
+  of history): opening with Month 563 → 317 million, any change in the model while it's open 404 → 50. The popup without
+  a history takes 180 and 50.
+  - A fetch starting, its time or an error drew every chart again. The charts are now compared by what they show
+    (`==` in `LimitsHistoryChart` and `BudgetHistoryChart`; a new input belongs there too), and the popup's minutes
+    count from when its rows first showed: from `.now`, each redraw was at another time, so never equal.
+  - Lines draw without the middle of flat stretches (`ChartPoint.corners`), which is the same line with about a
+    quarter of the points. Hovering still finds every point. Thinning further was left out: it would change the picture.
+  - Month and the overview took gaps from their hourly points, which are often more than an hour apart, so a line
+    recorded all along came out in pieces, partly faint (225 gaps for 8 real ones). They now come from all the points
+    (`ChartPoint.hourly`, RecordedLine.swift, tested in `tests/history-src`).
+  - Tried without much gain: `LinePlot` (macOS 15) instead of a mark per point; kept, with the marks for macOS 14.
 - **Extra usage is managed on claude.ai: the popup only links there** (2026-12-10). **Manage on web…** at the
   end of the extra usage row, and after "Extra usage is off" under a full limit (which has no row of
   its own), opens claude.ai's Settings > Usage in the browser, where it's switched on or off and its

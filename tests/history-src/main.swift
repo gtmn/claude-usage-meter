@@ -551,5 +551,35 @@ check("separated again: it doesn't", pace(moved) == nil)
 check("no numbers yet: the account's own history all the same",
       AccountReading(nil, history: bothFull, log: switchLog).history.points.count == 4)
 
+// Month and the long view draw a point an hour. What counts as unrecorded comes from every point: two
+// hours' highest are often more than an hour apart, which cut a line recorded all along into pieces.
+let lineStart = at("2026-12-01 00:00")
+func every10Min(_ minutes: Range<Int>) -> [(t: Date, value: Double)] {   // highest at :00 in even hours, at :50 in odd ones
+  stride(from: minutes.lowerBound, to: minutes.upperBound, by: 10).map { m in
+    (t: lineStart.addingTimeInterval(Double(m) * 60), value: Double(m / 60) * 0.1 + Double(m / 60 % 2 == 0 ? 50 - m % 60 : m % 60) * 0.05) }
+}
+let steady = ChartPoint.hourly(every10Min(0..<2880))
+check("a line recorded all along is one run", Set(steady.map(\.run)).count == 1)
+check("…without gaps", ChartGap.between(steady).isEmpty)
+check("…at one point an hour and its two ends", (48...50).contains(steady.count))
+check("…its highest point among them", steady.map(\.value).max() == every10Min(0..<2880).map(\.value).max())
+let asleep = every10Min(0..<600) + every10Min(785..<1440)
+let twoRuns = ChartPoint.hourly(asleep), slept = ChartGap.between(twoRuns)
+check("three hours asleep: two runs, one gap", Set(twoRuns.map(\.run)).count == 2 && slept.count == 1)
+check("…from the last point before to the first after",
+      slept.first.map { $0.from.t == asleep[59].t && $0.to.t == asleep[60].t && $0.from.value == asleep[59].value && $0.to.value == asleep[60].value } ?? false)
+let same = ChartGap.gaps(asleep.map { ($0.t, $0.value) })
+check("…the same gap as in all the points", same.count == 1 && same[0].from.t == slept.first?.from.t && same[0].to.t == slept.first?.to.t)
+check("nothing recorded: no points", ChartPoint.hourly([]).isEmpty)
+
+// Drawing skips the middle of flat stretches: the line through what's left is the same line.
+func flatLine(_ values: [Double], gapAfter: Int? = nil) -> [ChartPoint] {
+  ChartPoint.runs(values.enumerated().map { i, v in (lineStart.addingTimeInterval(Double(i) * 600 + (gapAfter.map { i > $0 } ?? false ? 7200 : 0)), v) })
+}
+check("flat stretches: only their ends are drawn", ChartPoint.corners(flatLine([0, 0, 0, 0, 5, 5, 5, 9])).map(\.value) == [0, 0, 5, 5, 9])
+check("…a line that keeps changing stays whole", ChartPoint.corners(flatLine([0, 1, 3, 2, 7])).count == 5)
+check("…each run keeps its ends", ChartPoint.corners(flatLine([4, 4, 4, 6, 6, 6], gapAfter: 2)).map(\.run) == [0, 0, 1, 1])
+check("…one or no point", ChartPoint.corners(flatLine([3])).count == 1 && ChartPoint.corners([]).isEmpty)
+
 print(failures == 0 ? "history: all passed" : "history: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -752,6 +752,8 @@ struct UsagePanel: View {
 struct UsageRows: View {
     @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
     @ObservedObject var model: UsageModel
+    /// When the rows first showed: the minutes count from here.
+    @ViewState private var started = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -767,19 +769,23 @@ struct UsageRows: View {
             }
             if model.snapshot != nil {
                 // Re-render every minute so outlooks ("in 40 min") stay current between fetches.
-                TimelineView(.periodic(from: .now, by: 60)) { ctx in
+                // From a fixed start: from `.now`, every change in the model made it another time, and with it
+                // every chart another chart.
+                TimelineView(.periodic(from: started, by: 60)) { ctx in
+                    // Numbers fetched since the last minute's turn are never from the future.
+                    let now = max(ctx.date, model.snapshot?.capturedAt ?? ctx.date)
                     VStack(alignment: .leading, spacing: 10) {
                         let windows = model.orderedWindows.filter { w in
                             MenuBarImage.ModelWeekShow(saved: modelShow).shows(w)
                         }
                         ForEach(Array(windows.enumerated()), id: \.element.id) { i, w in
                             WindowRow(window: w,
-                                      budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: ctx.date,
+                                      budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: now,
                                       asOf: model.showingSaved ? model.snapshot?.capturedAt : nil,
                                       sameResetAs: i > 0 ? WindowRow.sameReset(w, above: windows[i - 1]) : nil,
                                       extra: model.reading.extraAtFull(w))
                         }
-                        HistoryChart(model: model, now: ctx.date)
+                        HistoryChart(model: model, now: now)
                             .padding(.top, 2)
                     }
                 }

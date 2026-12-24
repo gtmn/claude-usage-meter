@@ -232,9 +232,11 @@ struct ChartItem: View, Identifiable {
         }
     }
     var body: some View {
+        // Drawn again only when what a chart shows changed: any change in the model (a fetch starting, its
+        // time, an error) runs the popup's views again, and the charts are by far the most work in it.
         switch kind {
-        case .budget(let c): c
-        case .limits(let c): c
+        case .budget(let c): c.equatable()
+        case .limits(let c): c.equatable()
         }
     }
 }
@@ -406,7 +408,7 @@ struct ExtraUsageView: Equatable {
 }
 
 /// Another account's budget in a shared $ chart: its own line, not added to the signed-in one's.
-struct BudgetOverlay: Identifiable {
+struct BudgetOverlay: Identifiable, Equatable {
     let id: String
     let name: String
     /// Its budget as last seen (size and currency; the reset only matters for its own periods).
@@ -420,7 +422,7 @@ struct BudgetOverlay: Identifiable {
 }
 
 /// Another account's limits in a shared % chart: thinner, lighter lines in the same colours.
-struct LimitsOverlay: Identifiable {
+struct LimitsOverlay: Identifiable, Equatable {
     let id: String
     let name: String
     let history: UsageHistory
@@ -495,10 +497,7 @@ func overlayMarks(_ others: [OverlayLine], color: Color, top: Double, code: Stri
             LineMark(x: .value("Time", g.to.t), y: .value("Spent", g.to.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
                 .foregroundStyle(color.opacity(gapOpacity)).lineStyle(ChartInk.line)
         }
-        ForEach(ChartPoint.runs(o.points.map { ($0.t, $0.value) })) { p in
-            LineMark(x: .value("Time", p.t), y: .value("Spent", p.value), series: .value("Run", "other-\(i)-\(p.run)"))
-                .foregroundStyle(color).lineStyle(ChartInk.line)
-        }
+        recordedLine(ChartPoint.runs(o.points.map { ($0.t, $0.value) }), y: "Spent", id: "other-\(i)", color: color, style: ChartInk.line)
         if let last = o.points.last {
             PointMark(x: .value("Time", last.t), y: .value("Spent", last.value))
                 .foregroundStyle(color).symbolSize(22)
@@ -561,53 +560,35 @@ enum ChartInk {
     static let dashed = StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: [3, 4])
 }
 
-/// A point on screen, with the index of its unbroken run (gaps over an hour start a new run,
-/// so the line isn't drawn across times the Mac was asleep and nothing was recorded).
-/// Where recorded and estimated parts meet, the new run repeats the last point so the line stays joined.
-struct ChartPoint: Identifiable {
-    let t: Date
-    let value: Double
-    let run: Int
-    var estimated = false
-    var id: String { "\(run)-\(t.timeIntervalSince1970)" }
-
-    static func runs(_ raw: [(Date, Double)], gap: TimeInterval = 3600) -> [ChartPoint] {
-        runs(raw.map { ($0.0, $0.1, false) }, gap: gap)
+/// A recorded line, each of its runs unconnected to the next: only its corners, and as one plot from
+/// macOS 15 on, since every point drawn is work each time the popup opens. (Type-erased by hand: the
+/// chart builder can't check for macOS 15 itself when built for 14.)
+func recordedLine(_ pts: [ChartPoint], y: String, id: String, color: Color, style: StrokeStyle) -> AnyChartContent {
+    let pts = ChartPoint.corners(pts)
+    if #available(macOS 15, *) {
+        return AnyChartContent(
+            LinePlot(PlotPoint.points(pts, id: id), x: .value("Time", \.t), y: .value(y, \.value), series: .value("Run", \.series))
+                .foregroundStyle(color).lineStyle(style))
     }
-
-    static func runs(_ raw: [(Date, Double, Bool)], gap: TimeInterval = 3600) -> [ChartPoint] {
-        var run = 0
-        var out: [ChartPoint] = []
-        for (i, p) in raw.enumerated() {
-            if i > 0 {
-                let prev = raw[i - 1]
-                // Unrecorded, but unchanged: nothing happened in between (the amounts only rise
-                // within a period), so the line carries on as recorded.
-                if p.0.timeIntervalSince(prev.0) > gap && p.1 != prev.1 { run += 1 }
-                else if p.2 != prev.2 { run += 1; out.append(ChartPoint(t: prev.0, value: prev.1, run: run, estimated: p.2)) }
-            }
-            out.append(ChartPoint(t: p.0, value: p.1, run: run, estimated: p.2))
-        }
-        return out
-    }
+    return AnyChartContent(ForEach(pts) { p in
+        LineMark(x: .value("Time", p.t), y: .value(y, p.value), series: .value("Run", "\(id)-\(p.run)"))
+            .foregroundStyle(color).lineStyle(style)
+    })
 }
 
-/// A stretch with nothing recorded between two points (the Mac was off or asleep, or the app
-/// couldn't fetch) across which the value changed: drawn as a faint line so the curve doesn't just
-/// stop. Both ends are real values; when in between it changed isn't known. (Unchanged across a
-/// gap is known: nothing happened, and `ChartPoint.runs` keeps that part of the line solid.)
-struct ChartGap: Identifiable {
-    let id: Int
-    let from: (t: Date, value: Double), to: (t: Date, value: Double)
+/// A point as `LinePlot` reads it: with its line's name in it, made once per run.
+private struct PlotPoint {
+    let t: Date, value: Double, series: String
 
-    /// Gaps longer than `gap`, the same threshold that splits `ChartPoint.runs`.
-    static func gaps(_ raw: [(Date, Double)], gap: TimeInterval = 3600) -> [ChartGap] {
-        zip(raw, raw.dropFirst()).enumerated().compactMap { i, pair in
-            let (a, b) = pair
-            return b.0.timeIntervalSince(a.0) > gap && a.1 != b.1 ? ChartGap(id: i, from: (a.0, a.1), to: (b.0, b.1)) : nil
+    static func points(_ pts: [ChartPoint], id: String) -> [PlotPoint] {
+        var run = Int.min, name = ""
+        return pts.map { p in
+            if p.run != run { run = p.run; name = "\(id)-\(run)" }
+            return PlotPoint(t: p.t, value: p.value, series: name)
         }
     }
 }
+
 
 /// Faint enough to read as "not recorded", next to the solid line.
 private let gapOpacity = 0.25
@@ -935,16 +916,16 @@ private struct PeriodLine: View {
     var body: some View {
         let tint = color ?? ChartInk.series1(scheme)
         let full = Color(nsColor: MenuBarImage.color(.orange))
-        let hourly = Self.hourly(points)
-        let line = ChartPoint.runs(hourly)
+        let line = ChartPoint.hourly(points)
         let frame = span ?? periods
         let domainStart = frame.first?.start ?? Date(), domainEnd = frame.last?.end ?? Date()
         let resets = frame.dropFirst().map(\.start)
         // An unrecorded stretch across a reset isn't drawn: the value dropped at the reset, not along it.
-        let gaps = ChartGap.gaps(hourly).filter { g in !resets.contains { g.from.t < $0 && $0 < g.to.t } }
+        let gaps = ChartGap.between(line).filter { g in !resets.contains { g.from.t < $0 && $0 < g.to.t } }
         let otherLines = others.map { o in
-            (name: o.name, line: ChartPoint.runs(Self.hourly(o.points)), peaks: o.peaks,
-             gaps: ChartGap.gaps(Self.hourly(o.points)).filter { g in !resets.contains { g.from.t < $0 && $0 < g.to.t } })
+            let line = ChartPoint.hourly(o.points)
+            return (name: o.name, line: line, peaks: o.peaks,
+                    gaps: ChartGap.between(line).filter { g in !resets.contains { g.from.t < $0 && $0 < g.to.t } })
         }
         let times = Array(Set(line.map(\.t) + otherLines.flatMap { $0.line.map(\.t) })).sorted()
         let active = activeHover(hovered, preview: previewHover, times: times)
@@ -963,10 +944,8 @@ private struct PeriodLine: View {
                     LineMark(x: .value("Time", g.to.t), y: .value("Used", g.to.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
                         .foregroundStyle(otherTint.opacity(gapOpacity)).lineStyle(ChartInk.line)
                 }
-                ForEach(o.line) { p in
-                    LineMark(x: .value("Time", p.t), y: .value("Used", p.value), series: .value("Run", "other-\(i)-\(p.run)"))
-                        .foregroundStyle(otherTint).lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                }
+                recordedLine(o.line, y: "Used", id: "other-\(i)", color: otherTint,
+                             style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 ForEach(Array(o.peaks.enumerated()), id: \.offset) { _, pk in
                     PointMark(x: .value("Time", pk.t), y: .value("Used", pk.value)).foregroundStyle(otherTint).symbolSize(14)
                         .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -992,10 +971,7 @@ private struct PeriodLine: View {
                 LineMark(x: .value("Time", g.to.t), y: .value("Used", g.to.value), series: .value("Run", "gap-\(g.id)"))
                     .foregroundStyle(tint.opacity(gapOpacity)).lineStyle(ChartInk.line)
             }
-            ForEach(line) { p in
-                LineMark(x: .value("Time", p.t), y: .value("Used", p.value), series: .value("Run", "line-\(p.run)"))
-                    .foregroundStyle(tint).lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            }
+            recordedLine(line, y: "Used", id: "line", color: tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             ForEach(Array(hits.enumerated()), id: \.offset) { _, h in
                 RuleMark(x: .value("Time", h.at), yStart: .value("Used", 0), yEnd: .value("Used", top * Self.tickHeight(h)))
                     .foregroundStyle(full).lineStyle(StrokeStyle(lineWidth: 1.5))
@@ -1061,18 +1037,6 @@ private struct PeriodLine: View {
         .frame(height: hits.isEmpty ? 124 : 134)
         .accessibilityLabel(accessibility + (others.isEmpty ? "" : ", a line per account"))
         }
-    }
-
-    /// At most one point per hour, the highest of it.
-    static func hourly(_ pts: [(t: Date, value: Double)]) -> [(Date, Double)] {
-        var out: [(Date, Double)] = []
-        var hour = Int.min
-        for p in pts {
-            let h = Int(floor(p.t.timeIntervalSince1970 / 3600))
-            if h == hour, let last = out.last { if last.1 < p.value { out[out.count - 1] = (p.t, p.value) } }
-            else { out.append((p.t, p.value)); hour = h }
-        }
-        return out
     }
 
     /// A hit's tick, as a share of the chart's height: taller the longer it blocked the session, from
@@ -1202,7 +1166,14 @@ private struct ModeSegment: View {
     }
 }
 
-struct BudgetHistoryChart: View {
+struct BudgetHistoryChart: View, Equatable {
+    /// Everything passed in (a new one belongs here too, or its changes won't show); the settings and
+    /// the hover below redraw the chart by themselves.
+    static func == (a: Self, b: Self) -> Bool {
+        a.now == b.now && a.window == b.window && a.extra == b.extra && a.extraView == b.extraView && a.frozen == b.frozen
+            && a.name == b.name && a.logWeights == b.logWeights && a.others == b.others && a.history == b.history
+    }
+
     let window: UsageWindow
     let history: UsageHistory
     let logWeights: [UsageWeight]
@@ -1509,11 +1480,8 @@ private struct BudgetLine: View {
                 LineMark(x: .value("Time", g.to.t), y: .value("Spent", g.to.value), series: .value("Run", "gap-\(g.id)"))
                     .foregroundStyle(tint.opacity(gapOpacity)).lineStyle(ChartInk.line)
             }
-            ForEach(line) { p in
-                LineMark(x: .value("Time", p.t), y: .value("Spent", p.value), series: .value("Run", "spent-\(p.run)"))
-                    .foregroundStyle(p.estimated ? ChartInk.estimated(scheme) : tint)
-                    .lineStyle(ChartInk.line)
-            }
+            recordedLine(line.filter(\.estimated), y: "Spent", id: "spent", color: ChartInk.estimated(scheme), style: ChartInk.line)
+            recordedLine(line.filter { !$0.estimated }, y: "Spent", id: "spent", color: tint, style: ChartInk.line)
             if let projection {
                 projection.marks(color: tint, domain: (start, reset))
             }
@@ -1638,11 +1606,8 @@ private struct BudgetDayLine: View {
                 LineMark(x: .value("Time", g.to.t), y: .value("Spent", g.to.value), series: .value("Run", "gap-\(g.id)"))
                     .foregroundStyle(tint.opacity(gapOpacity)).lineStyle(ChartInk.line)
             }
-            ForEach(line) { p in
-                LineMark(x: .value("Time", p.t), y: .value("Spent", p.value), series: .value("Run", "spent-\(p.run)"))
-                    .foregroundStyle(p.estimated ? ChartInk.estimated(scheme) : tint)
-                    .lineStyle(ChartInk.line)
-            }
+            recordedLine(line.filter(\.estimated), y: "Spent", id: "spent", color: ChartInk.estimated(scheme), style: ChartInk.line)
+            recordedLine(line.filter { !$0.estimated }, y: "Spent", id: "spent", color: tint, style: ChartInk.line)
             // The amount at the day's start (when known) and at the line's end.
             if active == nil, !startsLate, let first = line.first, line.count > 1 {
                 PointMark(x: .value("Time", first.t), y: .value("Spent", first.value))
@@ -1916,7 +1881,15 @@ struct Amounts {
 
 // MARK: Pro / Max
 
-struct LimitsHistoryChart: View {
+struct LimitsHistoryChart: View, Equatable {
+    /// Everything passed in (a new one belongs here too, or its changes won't show); the settings and
+    /// the hover below redraw the chart by themselves.
+    static func == (a: Self, b: Self) -> Bool {
+        a.now == b.now && a.week == b.week && a.session == b.session && a.extra == b.extra && a.extraView == b.extraView
+            && a.models == b.models && a.modelWeek == b.modelWeek && a.frozen == b.frozen && a.name == b.name
+            && a.others == b.others && a.history == b.history
+    }
+
     let history: UsageHistory
     /// The weekly limit (with last week's pace when known): sets the chart's span and the projection.
     var week: UsageWindow? = nil
@@ -2076,7 +2049,6 @@ struct LimitsHistoryChart: View {
         let resets = day ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
         let series = lineSeries(start: start, end: seriesEnd, hourly: month)
-        let hasExtra = series.contains { $0.0.key == "extra_usage" }
         // Times the 5 h session hit its limit (only when the plan has a 5 h limit).
         let hits = series.contains { $0.0.key == "five_hour" } ? history.limitHits(from: start, to: seriesEnd) : []
         let times = Array(Set(series.flatMap { $0.1.map(\.t) })).sorted()
@@ -2191,7 +2163,7 @@ struct LimitsHistoryChart: View {
     /// land on this account's; the legend names them and the hover gives their numbers).
     @ChartContentBuilder
     private func lineMarks(_ l: Line, _ pts: [ChartPoint], labelled: Bool, nudge: CGFloat, suffix: String = "") -> some ChartContent {
-        ForEach(ChartGap.gaps(pts.map { ($0.t, $0.value) })) { g in
+        ForEach(ChartGap.between(pts)) { g in
             LineMark(x: .value("Time", g.from.t), y: .value("Used", g.from.value),
                      series: .value("Run", "\(l.key)-gap-\(g.id)"))
                 .foregroundStyle(l.color.opacity(gapOpacity)).lineStyle(ChartInk.line)
@@ -2199,12 +2171,8 @@ struct LimitsHistoryChart: View {
                      series: .value("Run", "\(l.key)-gap-\(g.id)"))
                 .foregroundStyle(l.color.opacity(gapOpacity)).lineStyle(ChartInk.line)
         }
-        ForEach(pts) { p in
-            LineMark(x: .value("Time", p.t), y: .value("Used", p.value),
-                     series: .value("Run", "\(l.key)-\(p.run)"))
-                .foregroundStyle(l.color)
-                .lineStyle(l.faint ? StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round) : ChartInk.line)
-        }
+        recordedLine(pts, y: "Used", id: l.key, color: l.color,
+                     style: l.faint ? StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round) : ChartInk.line)
         if let last = pts.last, labelled, !l.faint {
             PointMark(x: .value("Time", last.t), y: .value("Used", last.value))
                 .foregroundStyle(l.color).symbolSize(24)
@@ -2337,15 +2305,15 @@ struct LimitsHistoryChart: View {
                 let used = raw.map { p in (t: p.t, value: p.usedMinor.map { Double($0) / Double(limit.minor) * 100 } ?? p.percent) }
                 guard let first = used.firstIndex(where: { $0.value > 0 }) else { return (l, []) }
                 let shown = used[max(first - 1, 0)...].map { (t: $0.t, value: left ? max(100 - $0.value, 0) : $0.value) }
-                return (l, ChartPoint.runs(hourly ? PeriodLine.hourly(Array(shown)) : shown.map { ($0.t, $0.value) }))
+                return (l, hourly ? ChartPoint.hourly(Array(shown)) : ChartPoint.runs(shown.map { ($0.t, $0.value) }))
             }
             // A budget from the money where recorded, as % of that budget.
             if let b = l.budget, b.limit.minor > 0 {
                 let pts = raw.map { p in (t: p.t, value: p.usedMinor.map { Double($0) / Double(b.limit.minor) * 100 } ?? p.percent) }
-                return (l, ChartPoint.runs(hourly ? PeriodLine.hourly(pts) : pts.map { ($0.t, $0.value) }))
+                return (l, hourly ? ChartPoint.hourly(pts) : ChartPoint.runs(pts.map { ($0.t, $0.value) }))
             }
             let pts = raw.map { (t: $0.t, value: $0.percent) }
-            return (l, ChartPoint.runs(hourly ? PeriodLine.hourly(pts) : pts.map { ($0.t, $0.value) }))
+            return (l, hourly ? ChartPoint.hourly(pts) : ChartPoint.runs(pts.map { ($0.t, $0.value) }))
         }.filter { $0.1.count >= 1 }
     }
 
