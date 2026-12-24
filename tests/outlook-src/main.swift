@@ -198,4 +198,9 @@ saidReached.limitReached = true
 let reachedAt97 = UsageWindow(key: "extra_usage", percent: 97, resetsAt: dec1, spend: saidReached)
 check("Claude says a budget at 97% is reached: used up", reachedAt97.popupLine(now: nov24, calendar: cal), "Budget used up · resets 1 Dec")
 check("…with no projection", reachedAt97.menuBarProjection(now: nov24), nil)
+print("--- a projection is never below what's used")
+let late = UsageWindow(key: "seven_day", percent: 41, resetsAt: wk)
+check("41% with 2 h left: the popup, as the menu bar's →41%", late.popupLine(now: at("2026-11-12 03:00"), calendar: cal), "On track for about 41% · resets 05:00")
+check("41% with 2 h left: the CLI", late.outlook(now: at("2026-11-12 03:00"), calendar: cal), "Lasts until the reset — on track for about 41%")
+check("$412.80 used, an hour left: the popup, as its $413 used", bWin.popupLine(now: at("2026-11-30 23:00"), calendar: cal), "On track for about $413 · resets Tue 1 Dec")
 if failures > 0 { exit(1) }

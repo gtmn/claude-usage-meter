@@ -82,15 +82,20 @@ public struct Spend: Equatable {
 
     /// A share of the limit as an estimate, rounded to a whole 10 above 100 units: "about $490".
     /// `grouping: false` for the menu bar: "$1990", not "$1,990".
-    func approx(percent p: Double, grouping: Bool = true) -> String {
+    func approx(percent p: Double, grouping: Bool = true) -> String { whole(approxUnits(percent: p), grouping: grouping) }
+    func approxUnits(percent p: Double) -> Double {
         let units = limit.amount * p / 100
-        let rounded = units >= 100 ? (units / 10).rounded() * 10 : units.rounded()
+        return units >= 100 ? (units / 10).rounded() * 10 : units.rounded()
+    }
+    private func whole(_ rounded: Double, grouping: Bool) -> String {
         let f = NumberFormatter()
         f.locale = Locale(identifier: "en_US"); f.numberStyle = .currency; f.currencyCode = limit.currency
         f.maximumFractionDigits = 0
         f.usesGroupingSeparator = grouping
         return f.string(from: NSNumber(value: rounded)) ?? "\(Int(rounded)) \(limit.currency)"
     }
+    /// `approx`, never below what's used (to the nearest unit, as the popup shows it).
+    func approxFromUsed(percent p: Double) -> String { whole(max(approxUnits(percent: p), used.amount.rounded()), grouping: true) }
     public var remaining: Money {
         Money(minor: max(limit.minor - used.minor, 0), exponent: limit.exponent, currency: limit.currency)
     }
@@ -236,8 +241,7 @@ public struct UsageWindow: Equatable {
         guard let end = projectionEnd(now: now, asOf: asOf) else { return nil }
         // Rounding never shows less than is already used ("41% →40%" late in a window).
         if amount, let spend {
-            let units = spend.limit.amount * end / 100
-            let rounded = units >= 100 ? (units / 10).rounded() * 10 : units.rounded()
+            let rounded = spend.approxUnits(percent: end)
             return "→" + (rounded < spend.used.amount.rounded(.down) ? spend.used.wholeUnits : spend.approx(percent: end, grouping: false))
         }
         return String(format: "→%.0f%%", projectedShownPercent(end))
@@ -271,7 +275,7 @@ public struct UsageWindow: Equatable {
     }
 
     /// Rounded to 5%, never below the % used.
-    private func projectedShownPercent(_ end: Double) -> Double { max((end / 5).rounded() * 5, percent.rounded()) }
+    func projectedShownPercent(_ end: Double) -> Double { max((end / 5).rounded() * 5, percent.rounded()) }
 
     /// "last month's", "last week's", "yesterday's" (or "an earlier week's", …): the period the
     /// prior pace comes from.
@@ -326,12 +330,11 @@ public struct UsageWindow: Equatable {
         }
         if percent > 0, isTooEarlyToProject(now: at) { return "Too early to project" }
         if let end = projectedPercentAtReset(now: at), percent > 0 || fromPrior {
+            let figure = spend.map { $0.approxFromUsed(percent: end) } ?? String(format: "%.0f%%", projectedShownPercent(end))
             if fromPrior {
-                let amount = spend.map { $0.approx(percent: end) } ?? String(format: "%.0f%%", (end / 5).rounded() * 5)
-                return "At \(priorPeriodName) pace: about \(amount) by the reset"
+                return "At \(priorPeriodName) pace: about \(figure) by the reset"
             }
-            if let spend { return "Lasts until the reset — on track for about \(spend.approx(percent: end))" }
-            return String(format: "Lasts until the reset — on track for about %.0f%%", (end / 5).rounded() * 5)
+            return "Lasts until the reset — on track for about \(figure)"
         }
         return "Lasts until the reset"
     }

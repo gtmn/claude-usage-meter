@@ -766,7 +766,7 @@ struct ChartProjection {
     func clipped(to limit: Date) -> ChartProjection {
         guard limit < end else { return self }
         let v = value(at: limit)
-        return ChartProjection(now: now, from: from, end: limit, to: v, endLabel: "≈ \(Int((v / 5).rounded() * 5))%", hoverText: hoverText)
+        return ChartProjection(now: now, from: from, end: limit, to: v, endLabel: "≈ \(Int(max((v / 5).rounded() * 5, from.rounded())))%", hoverText: hoverText)
     }
 
     /// The value on the dashed line at `t`.
@@ -1475,7 +1475,7 @@ private struct BudgetLine: View {
             // End label rounded like the outlook line ("on track for about $950"); left: what would be left.
             ChartProjection(now: now, from: a.y(spend.used.amount), end: reset, to: a.y(to),
                             endLabel: "≈ " + (a.left || a.percent ? a.text(a.y(to)) + (a.left ? " left" : "")
-                                              : spend.approx(percent: to / spend.limit.amount * 100)),
+                                              : spend.approxFromUsed(percent: to / spend.limit.amount * 100)),
                             hoverText: { "≈ \(a.text($0))\(a.left ? " left" : "") projected" })
         }
         let otherPeak = others.flatMap { $0.points.map(\.value) }.max() ?? 0
@@ -2087,7 +2087,7 @@ struct LimitsHistoryChart: View {
             : month ? (extraProjection != nil ? weekProjection.map { [($0.clipped(to: end), weekColor)] } ?? [] : [])
             : []   // Week: the session's projection is minutes long there; its end label says it instead
         // The session's end label with where it's heading at its reset: "5h 57% → 65%".
-        let sessionAhead = sessionProjection.map { " → \(Int(($0.to / 5).rounded() * 5))%" } ?? ""   // to 5, as its "≈ 35%"
+        let sessionAhead = sessionProjection.map { " → \(Int(max(($0.to / 5).rounded() * 5, $0.from.rounded())))%" } ?? ""   // to 5, as its "≈ 35%"
         // The hover over the future follows every projection drawn, to the furthest one's end.
         let future: (from: Date, to: Date)? = { () -> (from: Date, to: Date)? in
             let spans = ([projection].compactMap { $0 } + besides.map { $0.0 }).map { $0.span }
@@ -2414,7 +2414,7 @@ struct LimitsHistoryChart: View {
         }
         guard let p = w.projectedPercentAtReset(now: now) else { return nil }
         return ChartProjection(now: now, from: w.percent, end: reset, to: min(p, 100),
-                               endLabel: String(format: "≈ %.0f%%", (p / 5).rounded() * 5), hoverText: hover)   // as the outlook rounds
+                               endLabel: String(format: "≈ %.0f%%", w.projectedShownPercent(p)), hoverText: hover)   // as the outlook rounds
     }
 
     /// A week from the last reset to the next, `back` weeks before the current one.
@@ -2462,7 +2462,7 @@ struct LimitsHistoryChart: View {
         }
         guard reset < dayEnd, let p = w.projectedPercentAtReset(now: now) else { return nil }
         return ChartProjection(now: now, from: w.percent, end: reset, to: min(p, 100),
-                               endLabel: String(format: "≈ %.0f%%", (p / 5).rounded() * 5), hoverText: hover)
+                               endLabel: String(format: "≈ %.0f%%", w.projectedShownPercent(p)), hoverText: hover)
     }
 
     /// The hit a hover time falls in: from reaching 100% until the reset (or the last 100% seen).
