@@ -1468,7 +1468,7 @@ private struct BudgetLine: View {
         let startsLate = points.first.map { $0.t.timeIntervalSince(start) > UsageHistory.fillableGap } ?? false
         let gaps = ChartGap.gaps((startsLate ? [(start, a.y(0))] : []) + points.map { ($0.t, a.y(Double($0.usedMinor ?? 0) / scale)) })
         let projectable = !past && !window.isFull && !window.isTooEarlyToProject(now: now)
-            && (spend.used.minor > 0 || window.projectsFromPriorPace(now: now))
+            && window.hasProjectionBasis(now: now)
         let endPoint = past ? (t: line.last?.t ?? start, amount: line.last?.value ?? a.y(0)) : (t: now, amount: a.y(spend.used.amount))
         let projected = projectable ? window.projectedPercentAtReset(now: now).map { spend.limit.amount * $0 / 100 } : nil
         let projection = projected.map { to in
@@ -2403,7 +2403,7 @@ struct LimitsHistoryChart: View {
     /// Where the weekly line is headed: 100% at the moment it runs out, or the share at the reset.
     /// Same numbers as the outlook sentence, so chart and text agree; nothing while it's too early.
     static func projection(_ w: UsageWindow, reset: Date, now: Date, short: String = "7d") -> ChartProjection? {
-        guard !w.isTooEarlyToProject(now: now), w.percent > 0 || w.projectsFromPriorPace(now: now),
+        guard !w.isTooEarlyToProject(now: now), w.hasProjectionBasis(now: now),
               !w.isFull else { return nil }
         let hover: (Double) -> String = { "\(short) ≈ \(Int($0.rounded()))% projected" }
         if let hit = w.projectedLimitAt(now: now) {

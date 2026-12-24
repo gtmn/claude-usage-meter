@@ -198,6 +198,22 @@ saidReached.limitReached = true
 let reachedAt97 = UsageWindow(key: "extra_usage", percent: 97, resetsAt: dec1, spend: saidReached)
 check("Claude says a budget at 97% is reached: used up", reachedAt97.popupLine(now: nov24, calendar: cal), "Budget used up · resets 1 Dec")
 check("…with no projection", reachedAt97.menuBarProjection(now: nov24), nil)
+print("--- extra usage at $0 with a forecast (early in a month)")
+/// Extra usage of a $50 limit, projected from the hours at 100%.
+func extraUsage(_ usedMinor: Int64, lands: Double?, runsOut: Date? = nil) -> UsageWindow {
+    let s = Spend(used: Money(minor: usedMinor, exponent: 2, currency: "USD"), limit: Money(minor: 5000, exponent: 2, currency: "USD"))
+    var w = UsageWindow(key: "extra_usage", percent: s.percent, resetsAt: dec1, spend: s)
+    w.forecast = ExtraForecast(endPercent: lands, runsOutAt: runsOut, perHour: lands == nil ? nil : 100, hoursAhead: 20, fullShare: 0.1)
+    return w
+}
+let nov2 = at("2026-11-02 09:00")
+let quiet = extraUsage(0, lands: 40), heavyExtra = extraUsage(0, lands: 140, runsOut: at("2026-11-20 10:00"))
+check("$0, heading for 40%: the popup says so", quiet.popupLine(now: nov2, calendar: cal), "On track for about $20 · resets 1 Dec")
+check("…the menu bar too", quiet.menuBarProjection(now: nov2, amount: true), "→$20")
+check("…in green", colour(quiet, nov2), "green")
+check("$0, running out: orange, like the popup's warning", colour(heavyExtra, nov2), "orange")
+check("$0 and nothing to project from: still plain", colour(extraUsage(0, lands: nil), nov2), "plain")
+check("a budget at $0 without an earlier period has no projection", budget(0, assumed: false).menuBarProjection(now: at("2026-11-10 09:00")), nil)
 print("--- a projection is never below what's used")
 let late = UsageWindow(key: "seven_day", percent: 41, resetsAt: wk)
 check("41% with 2 h left: the popup, as the menu bar's →41%", late.popupLine(now: at("2026-11-12 03:00"), calendar: cal), "On track for about 41% · resets 05:00")

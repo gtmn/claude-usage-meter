@@ -199,6 +199,11 @@ public struct UsageWindow: Equatable {
         return e.elapsed < e.length * Self.rampShare && priorPace != nil
     }
 
+    /// Something to project from: usage, an earlier period's pace, or extra usage's own forecast.
+    func hasProjectionBasis(now: Date) -> Bool {
+        percent > 0 || projectsFromPriorPace(now: now) || forecast?.endPercent != nil
+    }
+
     /// Projection pace in percent per second. After the first 15% of the window: the average so far.
     /// Before that, as if the previous period's pace filled the rest of the first 15%, so the
     /// projection starts at last period's pace and moves smoothly to this period's own. With no
@@ -264,7 +269,7 @@ public struct UsageWindow: Equatable {
     private func projectionEnd(now: Date, asOf: Date?) -> Double? {
         let at = min(asOf ?? now, now)
         guard resetsAt != nil, !isFull, !isTooEarlyToProject(now: at),
-              percent > 0 || projectsFromPriorPace(now: at) else { return nil }
+              hasProjectionBasis(now: at) else { return nil }
         return projectedPercentAtReset(now: at)
     }
 
@@ -329,7 +334,7 @@ public struct UsageWindow: Equatable {
             return "Spent only while a 5h or weekly limit is full: projects once that has happened"
         }
         if percent > 0, isTooEarlyToProject(now: at) { return "Too early to project" }
-        if let end = projectedPercentAtReset(now: at), percent > 0 || fromPrior {
+        if let end = projectedPercentAtReset(now: at), hasProjectionBasis(now: at) {
             let figure = spend.map { $0.approxFromUsed(percent: end) } ?? String(format: "%.0f%%", projectedShownPercent(end))
             if fromPrior {
                 return "At \(priorPeriodName) pace: about \(figure) by the reset"
