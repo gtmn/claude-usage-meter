@@ -279,6 +279,26 @@ enum MenuBarImage {
         }
     }
 
+    /// Settings → Bars and graphs → Lines: which lines the popup's graphs draw, all by default. Saved as
+    /// the hidden ones, so a line added later shows. The bars above the graphs don't change.
+    enum GraphLine: String, CaseIterable {
+        case session = "five_hour", week = "seven_day", model, extra = "extra_usage"
+        static let key = "chartHiddenLines"
+        /// The line a recorded limit draws ("seven_day_fable": a model's own week).
+        static func of(_ limit: String) -> GraphLine? {
+            GraphLine(rawValue: limit) ?? (limit.hasPrefix("seven_day_") ? .model : nil)
+        }
+        static func hidden(saved: String) -> Set<GraphLine> {
+            Set(saved.split(separator: ",").compactMap { GraphLine(rawValue: String($0)) })
+        }
+        /// What to save once `line` is switched on or off.
+        static func saved(_ old: String, _ line: GraphLine, on: Bool) -> String {
+            var h = hidden(saved: old)
+            if on { h.remove(line) } else { h.insert(line) }
+            return allCases.filter(h.contains).map(\.rawValue).joined(separator: ",")
+        }
+    }
+
     /// Extra usage in the menu bar: Off, When at risk (projected to run out before the monthly
     /// reset, or run out), When used (from the first cent this month until the monthly reset; it's
     /// $0 until a limit runs out) or Always.
@@ -714,8 +734,12 @@ enum MenuBarImage {
         guard let main else { return nil }
         let whole: NSImage
         let (es, eo) = (extraStyle ?? style, extraOptions ?? o)
-        // Dots or Off with no number and no projection would be an empty item: left out.
-        if o.extra, let extra, !(es.needsText && !eo.percent && eo.projection == .off) {
+        // No number and no projection: Dot is the dot alone (nothing while it has no colour to show),
+        // and Off would be an empty item, so it's left out.
+        let noText = es.needsText && !eo.percent && eo.projection == .off
+        if o.extra, let extra, noText {
+            whole = es == .dots ? loneDotColor(extra, eo).map { beside(main, loneDot($0)) } ?? main : main
+        } else if o.extra, let extra {
             let extraItem = es == .compact ? makeCompact(rings: [extra], options: eo)
                 : es == .dots || es == .text || es == .icon
                     ? makeDots(rows: [extra], options: eo, dots: es == .dots && !o.stale, gauge: es == .icon)
@@ -729,6 +753,22 @@ enum MenuBarImage {
         // no graphic at all, so it's only greyed out.
         guard o.stale else { return whole }
         return style == .dots ? warningDot(before: faded(whole)) : faded(whole)
+    }
+
+    /// The dot alone's colour: as the Dots style's, but in Mono the text colour (without a number it's all
+    /// there is), and grey for old numbers. nil in Alerts until it's yellow or more: nothing shows then.
+    static func loneDotColor(_ row: Row, _ o: Options) -> NSColor? {
+        if o.palette == .alerts, !alerts(row) { return nil }
+        return fillColor(row, o)
+    }
+
+    /// Extra usage as a dot with no text; a little larger than the dots before text.
+    static func loneDot(_ color: NSColor, diameter: CGFloat = 6) -> NSImage {
+        NSImage(size: NSSize(width: diameter, height: height), flipped: false) { _ in
+            color.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 0, y: (height - diameter) / 2, width: diameter, height: diameter)).fill()
+            return true
+        }
     }
 
     /// A small red dot before `image`, centred on its height: the stale warning in Dots.

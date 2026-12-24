@@ -84,6 +84,7 @@ struct MenuBarSettings: View {
     @AppStorage(ExtraUsageView.placeKey) private var extraPlace = "separate"
     @AppStorage(ExtraUsageView.showsKey) private var extraChartShows = "used"
     @AppStorage(ExtraUsageView.unitKey) private var extraUnit = "auto"
+    @AppStorage(MenuBarImage.GraphLine.key) private var hiddenLines = ""
     /// The groups whose Customise switches are open ("menubar", "extra"); closed by default.
     static let customiseKey = "settingsCustomiseOpen"
     @AppStorage(MenuBarSettings.customiseKey) private var customiseOpen = ""
@@ -149,6 +150,9 @@ struct MenuBarSettings: View {
             parts.append("extra " + (v.together ? "in the limits chart" : "own chart"))
             if v.left { parts.append("left") }
         }
+        let off = MenuBarImage.GraphLine.hidden(saved: hiddenLines)
+        let names = graphLines(s).filter { off.contains($0.line) }.map(\.name)
+        if !names.isEmpty { parts.append("no line for " + names.joined(separator: ", ")) }
         if showTimeUsed { parts.append("time used") }
         return parts.joined(separator: " · ")
     }
@@ -157,6 +161,13 @@ struct MenuBarSettings: View {
     private func modelWeekName(_ s: UsageSnapshot?) -> String? {
         guard let s, let key = s.windows.map(\.key).filter({ $0.hasPrefix("seven_day_") }).sorted().first else { return nil }
         return key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    /// The lines this plan's graphs have, to switch on and off. None on a $ budget: its graph is one line.
+    private func graphLines(_ s: UsageSnapshot?) -> [(line: MenuBarImage.GraphLine, name: String)] {
+        guard let s, s.window("five_hour") != nil || s.window("seven_day") != nil else { return [] }
+        return (s.window("five_hour") != nil ? [(.session, "5h")] : []) + (s.window("seven_day") != nil ? [(.week, "7d")] : [])
+            + (modelWeekName(s).map { [(.model, $0)] } ?? []) + (s.extraUsage?.spend != nil ? [(.extra, "Extra")] : [])
     }
 
     /// Settings → Bars and graphs: what the popup's bars and charts show.
@@ -176,6 +187,22 @@ struct MenuBarSettings: View {
                 + "5h/7d chart, in % of its monthly limit, so work going on while the session or week is at 100% shows as money spent.") {
                 ModeSwitch(mode: Binding(get: { v.together ? "together" : "separate" }, set: { extraPlace = $0 }),
                            options: [("separate", "Own chart"), ("together", "In limits")])
+            }
+        }
+        let lines = graphLines(snapshot)
+        if !lines.isEmpty {
+            row("Lines", help: "Which lines the graphs draw, with their projections. The bars above them stay. "
+                + "Extra off: also without its own chart. All off: no graph.") {
+                HStack(spacing: 10) {
+                    ForEach(lines, id: \.line) { l in
+                        // Off for its bar and its line (above) leaves nothing to switch here.
+                        let gone = l.line == .model && MenuBarImage.ModelWeekShow(saved: modelShow) == .off
+                        Toggle(l.name, isOn: Binding(get: { !gone && !MenuBarImage.GraphLine.hidden(saved: hiddenLines).contains(l.line) },
+                                                     set: { hiddenLines = MenuBarImage.GraphLine.saved(hiddenLines, l.line, on: $0) }))
+                            .disabled(gone)
+                    }
+                }
+                .toggleStyle(.checkbox).controlSize(.small).font(.system(size: 11))
             }
         }
         Toggle("Time used under each bar", isOn: $showTimeUsed)
@@ -273,7 +300,8 @@ struct MenuBarSettings: View {
         }
         if show != .off {
             // Combinations that would show nothing, or two things in one place, are greyed out with why.
-            let textOnly = Set(["dots", "text"] + (main.needsText ? ["same"] : []))
+            // Dot can stand alone: beside the 5h and 7d item, an extra dot that shows nothing hides nothing.
+            let textOnly = Set(["text"] + (main == .text ? ["same"] : []))
             let nothing = "Nothing would show: pick a Value or turn on Projection first"
             let pairOrFraction = [.usedLeft, .leftUsed, .fraction].contains(extraValue)
             row("Indicator", help: "Same: as the 5h and 7d item. Or its own: Bar, Circle, Dot, Gauge or Off (the text alone).") {
@@ -283,10 +311,11 @@ struct MenuBarSettings: View {
                                ? Dictionary(uniqueKeysWithValues: textOnly.map { ($0, nothing) }) : [:])
             }
             row("Value", help: "What its text shows, in the Unit: what's spent ($12), what's left ($38 left), both in either order, "
-                + "the Fraction (spent over its limit, $12 over $50), or None (the indicator alone). The chart counts the same way.") {
+                + "the Fraction (spent over its limit, $12 over $50), or None (the indicator alone; with Dot and no projection "
+                + "just the dot, red once it's spent, and with Alerts only from yellow up). The chart counts the same way.") {
                 ModeSwitch(mode: Binding(get: { extraValue.rawValue }, set: { setExtraValue(MenuBarImage.ExtraValue(rawValue: $0) ?? .used) }),
                            options: MenuBarImage.ExtraValue.allCases.map { ($0.rawValue, $0.name) },
-                           disabled: look.needsText && !extraProjectionOn ? ["none": "Nothing would show with this indicator: turn on Projection first"] : [:])
+                           disabled: look == .text && !extraProjectionOn ? ["none": "Nothing would show with this indicator: turn on Projection first"] : [:])
             }
             row("Projection", help: "What's spent by the monthly reset (→$45), or when it runs out (out 16 Dec), beside the value.") {
                 ModeSwitch(mode: Binding(get: { extraProjectionOn ? "on" : "off" }, set: { extraProjectionOn = $0 == "on" }),
@@ -342,7 +371,7 @@ struct MenuBarSettings: View {
                          arrowEdge: .trailing) {
                     VStack(alignment: .leading, spacing: 5) { content() }
                         .padding(12)
-                        .frame(width: 340)
+                        .frame(width: id == "extra" ? 420 : 340)   // room for all of Value's choices, None included
                 }
         }
         .padding(.vertical, 2)

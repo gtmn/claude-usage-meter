@@ -97,9 +97,8 @@ the settings, how the app gets its data, installing, and the command-line reader
     dashed projection of the weekly limit to 100% or to the reset, matching the outlook line. Without
     a 7d limit (a session and Fable's weekly one), the week runs from Fable's reset to its next, and
     **Long view** pages through Fable's weeks.
-  - **Month** (with extra usage in the limits chart): extra usage's month, 1st to 1st, with the
-    session, the weekly lines (each hour's highest point), extra usage and its dashed projection,
-    and other accounts' budgets. **Per day** and **Long view** are only on extra usage's own graph: they
+  - **Month**: the calendar month, 1st to 1st, with the session and the weekly lines (each hour's
+    highest point); with extra usage in the limits chart also its line, its dashed projection and other accounts' budgets. **Per day** and **Long view** are only on extra usage's own graph: they
     show what each day or month spent.
   - hover over it for the time and value at any point
   - **‹ ›** step back through earlier weeks (or budget months) as far as the history goes; click
@@ -244,7 +243,8 @@ drops the words and the `$`. Its projection is always what's spent by the reset 
 runs out (`out 16 Dec`). Under its row **Unit** (Used or Left) and **Unit**
 (% or $), for the item and its chart alike. Customise… has **Value** (Used, Left, Used · left, Left ·
 used, Fraction, None), **Indicator**, **Projection** (beside any value), **Labels**, **Used up** (what it shows once the limit is spent: `out`, `$0` or `$–`; in % the number itself), When ahead and the
-pace tick; every combination works (a fraction with Labels on reads `$12 used` over `$50 limit`); the few that
+pace tick; **Dot** with Value **None** and no projection is just a dot: green, yellow or orange by pace, red once the limit is
+spent, and with Alerts only there from yellow up; every combination works (a fraction with Labels on reads `$12 used` over `$50 limit`); the few that
 would show nothing, or two things in one place, are greyed out with why; one no look makes is named by what it is (`Fraction · Bar ·
 projection`). Further:
 
@@ -276,6 +276,10 @@ projection`). Further:
   chart. **When used** (the default) shows them only once it's above 0% this week (the line: where it
   was used in the day or week shown), **Always** also at 0%, **Off** never. Also on an account without
   a 7 d week (a session and Fable): the chart's week still runs from Fable's reset to its next.
+- **Lines** (5h, 7d, Fable, Extra: those your plan has; all on by default): which lines the graphs draw, each
+  with its projection, legend entry and hover. The bars above the graphs stay. Extra off also hides its own
+  chart, and with every line off there's no graph. Without 7d, **Long view** pages through Fable's weeks, or
+  isn't offered without Fable either.
 - **Time used under each bar** (on by default): how much of each limit's window has gone by (`· 62% of time`).
 
 With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'

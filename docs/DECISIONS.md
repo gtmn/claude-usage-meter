@@ -80,6 +80,12 @@ options that were ruled out, so they aren't tried again.
 
 ## Menu bar
 
+- **Extra usage as a dot alone** (2026-12-24), for a quieter menu bar. Dot with no Value and no
+  projection was greyed out, as it would be for the 5h/7d item, where nothing to click could be left; beside that item
+  an extra dot that isn't there hides nothing. It has no `$` and no When ahead, whatever those are set to. In Alerts
+  there's no dot until yellow; in Mono it's in the text colour, as it's all there is; with old numbers it's grey.
+  The 5h/7d item keeps its rules: without text, use Bars, Circle or Gauge. Tried and taken out the same day: the `$`
+  inside the ring (a third choice in Labels); it wasn't liked.
 - **At 100% the time to the reset takes the projection's column** (2026-12-24). A full limit has no projection,
   but the other limit's (`→70%`) kept the column open, so `100%` and `3h 5m to reset` stood apart with a hole
   between them. Now `100% ↻3h 5m` over `67% →70%`: → is where a limit is heading, ↻ when it starts over. The
@@ -275,6 +281,14 @@ options that were ruled out, so they aren't tried again.
 
 ## Popup
 
+- **Month in the limits chart, with or without extra usage in it** (2026-12-24). It was only offered with extra usage in
+  the chart, so its own chart, or its line off, took Month away from 5h, 7d and Fable. Without it the month is the
+  calendar one in UTC, the same as extra usage's, with the week's projection.
+- **Lines: the graph's lines, each on or off** (2026-12-24), for a graph with only what you act on. Checkboxes in Bars
+  and graphs, not clicks on the legend: a hidden line would need a greyed-out legend entry to bring it back. Saved as
+  the hidden ones (`chartHiddenLines`), so a line added later shows. They only change the graphs: Fable's own setting
+  (Always, When used, Off) still covers its bar and its line together. Other accounts' 5h and 7d lines follow them,
+  their budgets don't. The week still runs from the 7 d reset while its line is off.
 - **The charts draw less, and only when they changed** (2026-12-24). The popup opened slowly, most of all with the
   chart on Month and other work on the Mac. Counted in CPU instructions, which the Mac's load doesn't change (24 days
   of history): opening with Month 563 → 317 million, any change in the model while it's open 404 → 50. The popup without

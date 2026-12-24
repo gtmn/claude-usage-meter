@@ -212,5 +212,36 @@ check("When ahead off or +N: no time to the reset",
 check("a time to the reset left-aligns its column, so → sits under ↻", MenuBarImage.leftAligned(sessionFull) == [true, false, true, false])
 check("projections alone stay right-aligned", MenuBarImage.leftAligned([["", "8%", "→35%", ""], ["", "60%", "→140%", ""]]) == [true, false, false, false])
 
+/// A row with a label and a %, whatever else the window's forecast would give it.
+func plainRow(_ label: String, _ percent: Double) -> MenuBarImage.Row {
+    MenuBarImage.Row(UsageWindow(key: "five_hour", percent: percent, resetsAt: nil), label: label, now: noon)
+}
+// Extra usage as a dot alone: Dot with no Value and no Projection.
+func extraItemWidth(_ style: MenuBarImage.Style, colour: LimitColour, palette: MenuBarImage.Palette = .colour, stale: Bool = false) -> CGFloat {
+    let main = MenuBarImage.Options(palette: palette, extra: true, stale: stale)
+    let o = Look.options(main, number: "off", projection: "off", ahead: "points", pace: true, labels: "words")
+    let limits = [plainRow("5h", 40)]
+    var extra = plainRow("$", 60)
+    (extra.expected, extra.colour, extra.amount) = (10, colour, "$30")
+    func width(_ e: MenuBarImage.Row?) -> CGFloat {
+        MenuBarImage.item(style: .bars, rows: limits, rings: limits, extra: e, options: main, extraStyle: style, extraOptions: o)!.size.width
+    }
+    return width(extra) - width(nil)
+}
+check("Dot without a value: the dot alone, no $ and no +50", extraItemWidth(.dots, colour: .red) == 12)   // 6 pt gap, 6 pt dot
+check("…in Mono too", extraItemWidth(.dots, colour: .green, palette: .mono) == 12)
+check("…with old numbers too", extraItemWidth(.dots, colour: .red, stale: true) == 12)
+check("…in Alerts nothing while on track", extraItemWidth(.dots, colour: .green, palette: .alerts) == 0)
+check("…in Alerts the dot from yellow up", extraItemWidth(.dots, colour: .yellow, palette: .alerts) == 12)
+check("Off without a value: still nothing", extraItemWidth(.text, colour: .red) == 0)
+
+// The graph's lines.
+typealias Line = MenuBarImage.GraphLine
+check("nothing saved: every line shows", Line.hidden(saved: "").isEmpty)
+check("a line off, then on again", Line.saved("", .extra, on: false) == "extra_usage" && Line.saved("extra_usage", .extra, on: true) == "")
+check("two off", Line.hidden(saved: Line.saved("extra_usage", .model, on: false)) == [.extra, .model])
+check("a saved line that no longer exists is ignored", Line.hidden(saved: "gone,five_hour") == [.session])
+check("which line a limit draws", Line.of("seven_day_fable") == .model && Line.of("seven_day") == .week && Line.of("other") == nil)
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

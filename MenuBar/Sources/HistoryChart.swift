@@ -23,6 +23,8 @@ struct HistoryChart: View {
     @AppStorage(ExtraUsageView.placeKey) private var savedPlace = "separate"
     @AppStorage(ExtraUsageView.showsKey) private var savedShows = "used"
     @AppStorage(ExtraUsageView.unitKey) private var savedUnit = "auto"
+    @AppStorage(MenuBarImage.GraphLine.key) private var hiddenLines = ""
+    @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
     @Environment(\.previewExtraUsage) private var previewExtra
     @AppStorage(ChartRange.budgetKey) private var budgetMode = "total"
     @AppStorage(ChartRange.limitsKey) private var limitsScale = "week"
@@ -47,7 +49,8 @@ struct HistoryChart: View {
             let picked = others.first { $0.id == pick }
             let view = ExtraUsageView(place: previewExtra?.place ?? savedPlace, shows: previewExtra?.shows ?? savedShows,
                                       unit: previewExtra?.unit ?? savedUnit)
-            let plan = ChartPlan(model: model, snapshot: s, now: asOf, others: others, extra: view)
+            let plan = ChartPlan(model: model, snapshot: s, now: asOf, others: others, extra: view,
+                                 hidden: MenuBarImage.GraphLine.hidden(saved: hiddenLines).union(modelShow == "off" ? [.model] : []))
             let blocks = picked.map { a in
                 [ChartBlock(id: a.id, heading: (Self.name(a), "last seen " + Self.seen.string(from: a.lastSeen)), charts: plan.charts(of: a))]
             } ?? (pick == "all" && !others.isEmpty ? plan.shared() : [ChartBlock(id: "me", charts: plan.own())])
@@ -254,6 +257,8 @@ private struct ChartPlan {
     let others: [UsageModel.OtherAccount]
     /// How extra usage shows (Pro/Max, or a session with extra usage).
     let extra: ExtraUsageView
+    /// Lines switched off (Settings → Bars and graphs → Lines, and a model's own week when it's Off).
+    let hidden: Set<MenuBarImage.GraphLine>
     private var myName: String { model.accountName ?? "This account" }
 
     static func hasLimits(_ s: UsageSnapshot) -> Bool { s.window("five_hour") != nil || s.window("seven_day") != nil }
@@ -264,31 +269,38 @@ private struct ChartPlan {
     /// Pro/Max (or a session alone): Day · Week · Weeks.
     static func weekly(_ s: UsageSnapshot) -> Bool { !s.hasOwnBudget && hasLimits(s) }
 
+    /// Extra usage where the graphs show it: not while its line is off.
+    private func shownExtra(_ s: UsageSnapshot) -> UsageWindow? { hidden.contains(.extra) ? nil : s.extraUsage }
+    /// Whether an account's limits chart has any line left to draw (with its extra usage, `extra`, in it).
+    private func drawsLimits(_ s: UsageSnapshot, extra: UsageWindow?) -> Bool {
+        extra != nil || (s.window("five_hour") != nil && !hidden.contains(.session))
+            || (s.window("seven_day") != nil && !hidden.contains(.week)) || (!Self.models(s).isEmpty && !hidden.contains(.model))
+    }
+
     /// The signed-in account's own charts.
     func own() -> [ChartItem] {
-        Self.charts(snapshot, history: model.reading.history, logWeights: model.accountLogWeights, now: now, frozen: false,
-                    extra: extra, id: "me")
+        charts(snapshot, history: model.reading.history, logWeights: model.accountLogWeights, now: now, frozen: false, id: "me")
     }
 
     /// Another account's, as when last seen: no projection, no log estimates.
     func charts(of a: UsageModel.OtherAccount) -> [ChartItem] {
-        Self.charts(a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true, extra: extra, id: a.id)
+        charts(a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true, id: a.id)
     }
 
-    static func charts(_ s: UsageSnapshot, history: UsageHistory, logWeights: [UsageWeight], now: Date, frozen: Bool,
-                       extra: ExtraUsageView, id: String) -> [ChartItem] {
+    private func charts(_ s: UsageSnapshot, history: UsageHistory, logWeights: [UsageWeight], now: Date, frozen: Bool,
+                        id: String) -> [ChartItem] {
         if s.isBudgetOnly, let w = s.window("extra_usage"), w.spend != nil {
             return [ChartItem(id: id + "-money", kind: .budget(BudgetHistoryChart(window: w, history: history, logWeights: logWeights, now: now, frozen: frozen)))]
         }
-        guard hasLimits(s) else { return [] }
+        guard Self.hasLimits(s) else { return [] }
         // Extra usage, Together: a line in the limits chart, in % of its monthly limit.
-        let extraLine = extra.together ? s.extraUsage : nil
-        var out = [ChartItem(id: id + "-limits", kind: .limits(LimitsHistoryChart(
+        let extraLine = extra.together ? shownExtra(s) : nil
+        var out = !drawsLimits(s, extra: extraLine) ? [] : [ChartItem(id: id + "-limits", kind: .limits(LimitsHistoryChart(
             history: history, week: s.window("seven_day"), session: s.window("five_hour"), extra: extraLine,
             extraView: extra, now: now, models: Self.models(s), modelWeek: Self.modelWeek(s), frozen: frozen)))]
         // Separate: its own $ chart. No log estimates: most Claude Code activity is covered by the
         // plan, and the logs can't tell which part was paid extra.
-        if extraLine == nil, let w = s.extraUsage {
+        if extraLine == nil, let w = shownExtra(s) {
             out.append(ChartItem(id: id + "-extra", kind: .budget(BudgetHistoryChart(
                 window: w, history: history, logWeights: [], now: now, extra: true, extraView: extra, frozen: frozen))))
         }
@@ -305,7 +317,7 @@ private struct ChartPlan {
                                   charts: [ChartItem(id: "led-" + id, kind: kind)]))
         }
         // The signed-in account's extra usage in a chart of its own (Separate).
-        let myExtra = Self.weekly(s) && !extra.together ? s.extraUsage : nil
+        let myExtra = Self.weekly(s) && !extra.together ? shownExtra(s) : nil
         // $: every budget account in the leader's currency (amounts in two currencies can't share a
         // scale), and the signed-in account's extra usage when it's in that currency.
         let code = Self.currency(s) ?? myExtra?.spend?.limit.currency ?? others.compactMap { Self.currency($0.snapshot) }.first
@@ -327,13 +339,17 @@ private struct ChartPlan {
         // %, Pro/Max: session and week lines (extra usage too, Together), with ranges of their own.
         let weekly = others.filter { Self.weekly($0.snapshot) }
         let weeklyOverlays = weekly.map { LimitsOverlay(id: $0.id, name: HistoryChart.name($0), history: $0.history) }
+        let myLine = extra.together ? shownExtra(s) : nil
         if Self.weekly(s) {
-            mine.append(ChartItem(id: "me-limits", kind: .limits(LimitsHistoryChart(
-                history: model.reading.history, week: s.window("seven_day"), session: s.window("five_hour"),
-                extra: extra.together ? s.extraUsage : nil, extraView: extra, now: now,
-                models: Self.models(s), modelWeek: Self.modelWeek(s), others: weeklyOverlays + budgetOverlays,
-                name: myName))))
-        } else if let first = weekly.first {
+            // Other accounts' lines go by the same switches; their budgets keep the chart on their own.
+            if drawsLimits(s, extra: myLine) || !budgetOverlays.isEmpty || weekly.contains(where: { drawsLimits($0.snapshot, extra: nil) }) {
+                mine.append(ChartItem(id: "me-limits", kind: .limits(LimitsHistoryChart(
+                    history: model.reading.history, week: s.window("seven_day"), session: s.window("five_hour"),
+                    extra: myLine, extraView: extra, now: now,
+                    models: Self.models(s), modelWeek: Self.modelWeek(s), others: weeklyOverlays + budgetOverlays,
+                    name: myName))))
+            }
+        } else if let first = weekly.first, weekly.contains(where: { drawsLimits($0.snapshot, extra: nil) }) {
             lead(first, "limits", .limits(LimitsHistoryChart(
                 history: first.history, week: first.snapshot.window("seven_day"), session: first.snapshot.window("five_hour"),
                 now: first.lastSeen, modelWeek: Self.modelWeek(first.snapshot), frozen: true, others: Array(weeklyOverlays.dropFirst()), name: HistoryChart.name(first))))
@@ -645,10 +661,9 @@ enum ChartRange {
             + (w.resetsAt != nil ? [("overview", "Long view")] : [])
     }
 
-    /// Pro/Max: Day · Week · Weeks (Weeks only with a known weekly reset).
-    /// `month`: with extra usage in the chart (Together), its month too.
-    static func limits(weekReset: Bool, month: Bool = false) -> [(String, String)] {
-        [("day", "Day"), ("week", "Week")] + (month ? [("month", "Month")] : []) + (weekReset ? [("overview", "Long view")] : [])
+    /// Pro/Max: Day · Week · Month · Long view (that one only with a known weekly reset).
+    static func limits(weekReset: Bool) -> [(String, String)] {
+        [("day", "Day"), ("week", "Week"), ("month", "Month")] + (weekReset ? [("overview", "Long view")] : [])
     }
 
     /// The saved choice if it's offered (renders: from the arguments), else the running total.
@@ -1896,7 +1911,7 @@ struct LimitsHistoryChart: View, Equatable {
     /// The 5 h session: its projection in the Day view.
     var session: UsageWindow? = nil
     /// Pro/Max extra usage (Together): a line in % of its monthly limit, so work going on while the
-    /// session or the week is flat at 100% shows as money being spent. Day and Week only.
+    /// session or the week is flat at 100% shows as money being spent.
     var extra: UsageWindow? = nil
     /// Its line counts down what's left (Left), labelled in % or money, as the View menu says.
     var extraView = ExtraUsageView()
@@ -1906,7 +1921,12 @@ struct LimitsHistoryChart: View, Equatable {
     /// Settings → Bars and graphs → Fable (`ModelWeekShow`): When used draws a model's line only where
     /// it was used in the period shown; Off never. Without a 7 d week too: its reset still sets the week (`clock`).
     @AppStorage(MenuBarImage.ModelWeekShow.key) private var modelShow = MenuBarImage.ModelWeekShow.used.rawValue
+    /// Settings → Bars and graphs → Lines: the lines switched off, with their projections, hits and hover.
+    /// The week still runs from the 7 d reset without its line.
+    @AppStorage(MenuBarImage.GraphLine.key) private var hiddenLines = ""
+    private func draws(_ line: MenuBarImage.GraphLine) -> Bool { !MenuBarImage.GraphLine.hidden(saved: hiddenLines).contains(line) }
     private func shownModels(start: Date = .distantPast, end: Date = .distantFuture) -> [String] {
+        guard draws(.model) else { return [] }
         switch MenuBarImage.ModelWeekShow(saved: modelShow) {
         case .always: return models
         case .off: return []
@@ -1959,9 +1979,14 @@ struct LimitsHistoryChart: View, Equatable {
 
     /// The week the ranges follow: the 7 d one, else a model's own (Fable): "This week" reset to reset.
     private var clock: UsageWindow? { week ?? modelWeek }
+    /// The limit the long view draws: the 7 d week, else a model's own; nil with both lines off.
+    private var longWeek: UsageWindow? {
+        if let week, draws(.week) { return week }
+        return draws(.model) && (week == nil || !shownModels().isEmpty) ? modelWeek : nil
+    }
     private var weekReset: Date? { clock?.resetsAt.flatMap { $0.isAtOrAfter(now) ? $0 : nil } }
-    /// Month: extra usage's month, with it in the chart (Together) and its reset known.
-    var rangeOptions: [(String, String)] { ChartRange.limits(weekReset: weekReset != nil, month: extra?.resetsAt != nil) }
+    /// Month always; the long view only with a line to draw.
+    var rangeOptions: [(String, String)] { ChartRange.limits(weekReset: weekReset != nil && longWeek != nil) }
     var rangeKey: String { ChartRange.limitsKey }
     private var mode: String {
         ChartRange.chosen(savedScale, rangeOptions, key: rangeKey, previewScale: previewScale, previewMode: previewMode)
@@ -1995,10 +2020,15 @@ struct LimitsHistoryChart: View, Equatable {
     // MARK: Ranges and titles
 
     /// Day: one calendar day. Week: last reset to next (or the last 7 days). Month: extra usage's
-    /// month, `back` months before the current one.
+    /// month with it in the chart, else the calendar's, `back` months before the current one.
     private func range(_ mode: String, back: Int) -> (Date, Date) {
-        if mode == "month", let x = extra {
-            let reset = x.resetsAt ?? now
+        if mode == "month" {
+            // Without extra usage in the chart: the calendar month, in UTC as extra usage's own.
+            guard let x = extra, let reset = x.resetsAt else {
+                let next = Spend.assumedReset(after: now)
+                func first(_ back: Int) -> Date { Spend.utc.date(byAdding: .month, value: -back, to: next) ?? next }
+                return (first(back + 1), first(back))
+            }
             let current = reset.addingTimeInterval(-(x.duration ?? 30 * 86400))
             return (back == 0 ? current : UsageHistory.periodStart(of: x, back: back) ?? current,
                     back == 0 ? reset : UsageHistory.periodStart(of: x, back: back - 1) ?? reset)
@@ -2025,7 +2055,7 @@ struct LimitsHistoryChart: View, Equatable {
     /// The weeks the long view pages through, newest first: every account's (an account may be
     /// the only one in a week); each one's line and labels are its own.
     private var framePeriods: [PeriodSummary] {
-        guard let w = clock else { return [] }
+        guard let w = longWeek else { return [] }
         return others.isEmpty ? history.periods(of: w)
             : UsageHistory(points: ([history] + others.map(\.history)).flatMap { $0.points.filter { $0.key == w.key } }).periods(of: w)
     }
@@ -2040,13 +2070,13 @@ struct LimitsHistoryChart: View, Equatable {
         // Left has none, its line runs the other way), which the hover follows, and the others beside
         // it: the week's in Day and Month, the session's in Week.
         let live = !(back > 0 || frozen)
-        let weekProjection: ChartProjection? = live ? weekReset.flatMap { r in week.flatMap { Self.projection($0, reset: r, now: now) } } : nil
-        let sessionProjection: ChartProjection? = live ? session.flatMap { Self.sessionProjection($0, now: now, dayEnd: end) } : nil
+        let weekProjection: ChartProjection? = live && draws(.week) ? weekReset.flatMap { r in week.flatMap { Self.projection($0, reset: r, now: now) } } : nil
+        let sessionProjection: ChartProjection? = live && draws(.session) ? session.flatMap { Self.sessionProjection($0, now: now, dayEnd: end) } : nil
         let extraProjection: ChartProjection? = live && month && !extraView.left
             ? extra.flatMap { x in x.resetsAt.flatMap { Self.projection(x, reset: $0, now: now, short: "Extra") } } : nil
         let projection = (day ? sessionProjection : month ? (extraProjection ?? weekProjection) : weekProjection)?.clipped(to: end)
         // Day: where each session reset (a dashed line), and the current session's start.
-        let resets = day ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
+        let resets = day && draws(.session) ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
         let series = lineSeries(start: start, end: seriesEnd, hourly: month)
         // Times the 5 h session hit its limit (only when the plan has a 5 h limit).
@@ -2255,7 +2285,10 @@ struct LimitsHistoryChart: View, Equatable {
 
     /// What the chart shows, for its accessibility label.
     private var what: String {
-        week != nil ? (extra != nil ? "Session, weekly and extra" : "Session and weekly") : extra != nil ? "Session and extra" : "Session"
+        let parts = (draws(.session) ? ["session"] : []) + (week != nil && draws(.week) ? ["weekly"] : [])
+            + (shownModels().isEmpty ? [] : ["model"]) + (extra != nil ? ["extra"] : [])
+        let text = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts.first ?? "other accounts'"
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// The lines over `start`…`end`: the week, the session, a model's own week, extra usage
@@ -2294,7 +2327,10 @@ struct LimitsHistoryChart: View, Equatable {
                      color: color.opacity(0.8), source: o.history, dataKey: key)
             }
         }
-        return lines.map { l in
+        return lines.filter { l in
+            guard l.budget == nil, let line = MenuBarImage.GraphLine.of(l.dataKey ?? l.key) else { return true }
+            return draws(line)
+        }.map { l in
             // A past period ends before its reset: the next one's first point isn't part of it.
             let raw = (l.source ?? history).series(l.dataKey ?? l.key, from: start, to: end)
                 .filter { $0.estimated != true && ($0.t < end || end == now) }
@@ -2328,7 +2364,7 @@ struct LimitsHistoryChart: View, Equatable {
             let page = Array(periods.dropFirst(back * weeksPage).prefix(weeksPage).reversed())
             let from = page.first?.start ?? now, to = min(page.last?.end ?? now, now)
             // The 7 d week, else a model's own (Fable) in its colour.
-            if let w = clock {
+            if let w = longWeek {
                 let mine = history.periods(of: w).filter { p in page.contains { $0.start == p.start } }.reversed()
                 let lines = others.map { o in
                     (name: o.name, points: o.history.series(w.key, from: from, to: to).map { (t: $0.t, value: $0.percent) },
@@ -2337,9 +2373,9 @@ struct LimitsHistoryChart: View, Equatable {
                 PeriodLine(periods: others.isEmpty ? page : Array(mine), span: others.isEmpty ? nil : page,
                            points: history.series(w.key, from: from, to: to).map { (t: $0.t, value: $0.percent) },
                            top: 100, format: { "\(Int($0.rounded()))%" }, reached: { $0.peak },
-                           accessibility: "\(week == nil ? "The model's weekly limit" : "The weekly limit") over the last \(page.count) weeks, with each reset marked",
-                           hits: history.limitHits(from: from, to: to),
-                           others: lines, name: name ?? "This account", color: week == nil ? ChartInk.series3(scheme) : nil)
+                           accessibility: "\(w.key != "seven_day" ? "The model's weekly limit" : "The weekly limit") over the last \(page.count) weeks, with each reset marked",
+                           hits: draws(.session) ? history.limitHits(from: from, to: to) : [],
+                           others: lines, name: name ?? "This account", color: w.key != "seven_day" ? ChartInk.series3(scheme) : nil)
             }
         }
     }
