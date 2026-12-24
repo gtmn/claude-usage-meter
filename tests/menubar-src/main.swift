@@ -161,5 +161,17 @@ check("already migrated: the saved unit is kept",
 check("a used/left pair is left-aligned", MenuBarImage.stackedMoney([["$", "$12 used", "", ""], ["", "$37 left", "", ""]]))
 check("a fraction is right-aligned", !MenuBarImage.stackedMoney([["$", "$12 used", "", ""], ["", MenuBarImage.overLine + "$50 limit", "", ""]]))
 
+// Full means full in the item too: a $ limit once the money is gone or Claude says so.
+let monthEnd = Date(timeIntervalSince1970: 1_796_083_200), weekBefore = monthEnd.addingTimeInterval(-6 * 86400)   // 1 Dec 2026, 00:00 UTC
+func budgetRow(_ usedMinor: Int64, reached: Bool = false) -> MenuBarImage.Row {
+    let s = Spend(used: Money(minor: usedMinor, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"), limitReached: reached)
+    return MenuBarImage.Row(UsageWindow(key: "extra_usage", percent: s.percent, resetsAt: monthEnd, spend: s), label: "$", now: weekBefore)
+}
+let saidReached = budgetRow(194000, reached: true)
+check("Claude says a budget at 97% is reached: out, with no date to run out", saidReached.out && saidReached.projectedPercent == nil && saidReached.runsOutIn == nil)
+check("…and it counts to the reset", saidReached.resetsInWhenFull == 6 * 86400)
+let nearly = budgetRow(199200)
+check("$1,992 of $2,000: still says when it runs out", !nearly.out && nearly.projectedPercent?.hasPrefix("out ") == true && nearly.resetsInWhenFull == nil)
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

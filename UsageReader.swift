@@ -160,6 +160,13 @@ public struct UsageWindow: Equatable {
         return min(max(elapsed / d * 100, 0), 100)
     }
 
+    /// The limit is reached. A session or week shows 100% from 99.5%, so it counts as full from there; a $
+    /// limit once the money is gone or Claude says so ($1,992 of $2,000 isn't used up).
+    public var isFull: Bool {
+        guard let spend else { return !(percent < 99.5) }
+        return !(percent < 100) || spend.limitReached || spend.remaining.minor <= 0
+    }
+
     /// The first 15% of a window (45 min of 5 h, about a day of 7, 4½ days of a month) is too
     /// little history on its own: a few percent in the first hours would project to running out.
     static let rampShare = 0.15
@@ -204,7 +211,7 @@ public struct UsageWindow: Equatable {
     /// earlier pace), it's too early to tell, or the limit won't be hit before the reset.
     public func projectedLimitAt(now: Date = Date()) -> Date? {
         guard let reset = resetsAt else { return nil }
-        if percent >= 100 { return now }
+        if isFull { return now }
         if let forecast { return forecast.runsOutAt }
         guard percent > 0 || projectsFromPriorPace(now: now),
               let pace = projectionPace(now: now), pace > 0 else { return nil }
@@ -242,7 +249,7 @@ public struct UsageWindow: Equatable {
     /// without a projection (too early, no reset time). Claude's own warning (`severity`) isn't
     /// used: it comes at a fixed share of the limit, also with the period nearly over.
     public func colour(now: Date = Date(), asOf: Date? = nil) -> LimitColour {
-        if !(percent < 99.5) || (spend?.limitReached ?? false) { return .red }
+        if !(percent < 99.5) || isFull { return .red }
         guard let end = projectionEnd(now: now, asOf: asOf) else { return .plain }
         let shown = projectedShownPercent(end)
         return shown >= 90 ? .orange : shown >= 80 ? .yellow : .green
@@ -252,7 +259,7 @@ public struct UsageWindow: Equatable {
     /// outlook gives no figure either. Saved numbers project at the pace up to `asOf`.
     private func projectionEnd(now: Date, asOf: Date?) -> Double? {
         let at = min(asOf ?? now, now)
-        guard resetsAt != nil, percent < 99.5, !(spend?.limitReached ?? false), !isTooEarlyToProject(now: at),
+        guard resetsAt != nil, !isFull, !isTooEarlyToProject(now: at),
               percent > 0 || projectsFromPriorPace(now: at) else { return nil }
         return projectedPercentAtReset(now: at)
     }
@@ -288,7 +295,7 @@ public struct UsageWindow: Equatable {
         let resetMoment = spend == nil
             ? HumanTime.moment(reset, now: now, calendar: calendar)
             : HumanTime.onDay(reset, now: now, calendar: calendar)
-        if percent >= 100 || (spend?.limitReached ?? false) {
+        if isFull {
             // Nothing to estimate any more: the exact reset ("at 13:50, in 1 h 10 min",
             // "tomorrow at 05:00"). A budget keeps its day ("on 1 Dec").
             guard spend == nil else { return "Budget used up — resets \(resetMoment)" }
@@ -342,7 +349,7 @@ public struct UsageWindow: Equatable {
             ?? "resets \(Self.shortReset(reset, now: now, calendar: calendar, monthly: spend != nil))\(assumed)"
         func joined(_ s: String) -> String { resetShown ? s + " · " + resets : s }
         let text = outlook(now: now, asOf: asOf, calendar: calendar)
-        if percent >= 100 || (spend?.limitReached ?? false) {
+        if isFull {
             guard spend == nil else { return joined("Budget used up") }
             if sameResetAs == nil, resetShown, HumanTime.dayName(reset, now: now, calendar: calendar) == "today" {
                 return "Limit reached · resets \(HumanTime.clock(reset, calendar.timeZone)), in \(HumanTime.exactSpan(reset.timeIntervalSince(now)))"

@@ -185,4 +185,17 @@ check("popup: whole units from $1,000", Money(minor: 400000, exponent: 2, curren
 check("popup: nearest unit, so used and left add up", [Money(minor: 41280, exponent: 2, currency: "USD"), Money(minor: 158720, exponent: 2, currency: "USD")]
       .map { $0.formatted(whole: true) }.joined(separator: " + "), "$413 + $1,587")
 check("popup: cents below", Money(minor: 1240, exponent: 2, currency: "USD").formatted(whole: false), "$12.40")
+print("--- full: one meaning everywhere")
+// A session or week shows 100% from 99.5%, so it's full from there; a $ limit once the money is gone or Claude says so.
+let nearlyWeek = UsageWindow(key: "seven_day", percent: 99.6, resetsAt: wk), wed = at("2026-11-11 05:00")
+check("week at 99.6%: the popup says it's reached", nearlyWeek.popupLine(now: wed, calendar: cal), "Limit reached · resets tomorrow 05:00")
+check("week at 99.6%: so does the CLI", nearlyWeek.outlook(now: wed, calendar: cal), "Limit reached — resets tomorrow at 05:00")
+let nearlyBudget = budget(199200, assumed: false), nov24 = at("2026-11-24 09:51")
+check("$1,992 of $2,000 isn't used up", nearlyBudget.popupLine(now: nov24, calendar: cal).hasPrefix("Runs out") ? "runs out" : "other", "runs out")
+check("…but red, as from 99.5% before", colour(nearlyBudget, nov24), "red")
+var saidReached = Spend(used: Money(minor: 194000, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
+saidReached.limitReached = true
+let reachedAt97 = UsageWindow(key: "extra_usage", percent: 97, resetsAt: dec1, spend: saidReached)
+check("Claude says a budget at 97% is reached: used up", reachedAt97.popupLine(now: nov24, calendar: cal), "Budget used up · resets 1 Dec")
+check("…with no projection", reachedAt97.menuBarProjection(now: nov24), nil)
 if failures > 0 { exit(1) }

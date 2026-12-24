@@ -73,7 +73,7 @@ enum MenuBarImage {
             tooEarly = w.isTooEarlyToProject(now: now)
             duration = w.duration
             amount = w.spend?.used.wholeUnits
-            out = w.spend.map(ExtraShow.usedUp) ?? false
+            out = w.spend != nil && w.isFull
             projectedPercent = w.menuBarProjection(now: now, asOf: asOf)
             projectedAmount = w.spend == nil ? nil : w.menuBarProjection(now: now, asOf: asOf, amount: true)
             if left, let spend = w.spend {
@@ -85,12 +85,12 @@ enum MenuBarImage {
             }
             // A $ limit heading past its limit: when it runs out ("out 16 Dec"), not "→140%". The
             // projection is always what's spent by the reset, also when counting what's left.
-            if w.spend != nil, w.percent < 99.5, let hit = w.projectedLimitAt(now: min(asOf ?? now, now)),
+            if w.spend != nil, !w.isFull, let hit = w.projectedLimitAt(now: min(asOf ?? now, now)),
                let reset = w.resetsAt, hit < reset {
                 let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM"
                 projectedPercent = "out " + f.string(from: hit); projectedAmount = projectedPercent
             }
-            if !(w.percent < 99.5) {
+            if w.isFull {
                 resetsInWhenFull = w.resetsAt.map { max($0.timeIntervalSince(now), 0) }
             } else if let hit = w.projectedLimitAt(now: min(asOf ?? now, now)) {
                 runsOutIn = max(hit.timeIntervalSince(now), 0)

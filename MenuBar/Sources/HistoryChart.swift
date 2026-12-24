@@ -1467,7 +1467,7 @@ private struct BudgetLine: View {
         // Before the first recorded point the period started at zero, so that stretch is a gap too.
         let startsLate = points.first.map { $0.t.timeIntervalSince(start) > UsageHistory.fillableGap } ?? false
         let gaps = ChartGap.gaps((startsLate ? [(start, a.y(0))] : []) + points.map { ($0.t, a.y(Double($0.usedMinor ?? 0) / scale)) })
-        let projectable = !past && !window.isTooEarlyToProject(now: now)
+        let projectable = !past && !window.isFull && !window.isTooEarlyToProject(now: now)
             && (spend.used.minor > 0 || window.projectsFromPriorPace(now: now))
         let endPoint = past ? (t: line.last?.t ?? start, amount: line.last?.value ?? a.y(0)) : (t: now, amount: a.y(spend.used.amount))
         let projected = projectable ? window.projectedPercentAtReset(now: now).map { spend.limit.amount * $0 / 100 } : nil
@@ -2404,7 +2404,7 @@ struct LimitsHistoryChart: View {
     /// Same numbers as the outlook sentence, so chart and text agree; nothing while it's too early.
     static func projection(_ w: UsageWindow, reset: Date, now: Date, short: String = "7d") -> ChartProjection? {
         guard !w.isTooEarlyToProject(now: now), w.percent > 0 || w.projectsFromPriorPace(now: now),
-              w.percent < 100 else { return nil }
+              !w.isFull else { return nil }
         let hover: (Double) -> String = { "\(short) ≈ \(Int($0.rounded()))% projected" }
         if let hit = w.projectedLimitAt(now: now) {
             // A week names the day and time; a budget's month the date.
@@ -2453,7 +2453,7 @@ struct LimitsHistoryChart: View {
     /// Where the session is headed, as the outlook says: 100% when it runs out, or the share at its
     /// reset. Only within the day shown (a session ending after midnight shows from tomorrow on).
     static func sessionProjection(_ w: UsageWindow, now: Date, dayEnd: Date) -> ChartProjection? {
-        guard let reset = w.resetsAt, !w.isTooEarlyToProject(now: now), w.percent > 0, w.percent < 100 else { return nil }
+        guard let reset = w.resetsAt, !w.isTooEarlyToProject(now: now), w.percent > 0, !w.isFull else { return nil }
         let hover: (Double) -> String = { "5h ≈ \(Int($0.rounded()))% projected" }
         if let hit = w.projectedLimitAt(now: now) {
             guard hit < dayEnd else { return nil }
