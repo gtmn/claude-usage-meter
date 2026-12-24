@@ -287,13 +287,14 @@ enum MenuBarImage {
             switch self { case .off: "Off"; case .risk: "When at risk"; case .used: "When used"; case .always: "Always" }
         }
         init(saved: String) { self = ExtraShow(rawValue: saved) ?? .used }
-        func shows(_ w: UsageWindow?, now: Date = Date()) -> Bool {
+        /// `asOf`: when saved numbers were fetched; at risk at the pace up to then, as in the popup.
+        func shows(_ w: UsageWindow?, now: Date = Date(), asOf: Date? = nil) -> Bool {
             guard let w else { return false }
             switch self {
             case .off: return false
             case .always: return true
             case .used: return (w.spend?.used.minor ?? 0) > 0
-            case .risk: return w.spend.map(Self.usedUp) == true || w.projectedLimitAt(now: now) != nil
+            case .risk: return w.spend.map(Self.usedUp) == true || w.projectedLimitAt(now: min(asOf ?? now, now)) != nil
             }
         }
         /// Its monthly limit reached: the item says "out".

@@ -32,7 +32,7 @@ struct MenuBarLabel: View {
                                            ahead: showAhead, aheadAs: MenuBarImage.AheadAs(saved: aheadAs),
                                            palette: MenuBarImage.Palette(saved: palette),
                                            budgetAs: MenuBarImage.BudgetAs(saved: budgetAs),
-                                           extra: MenuBarImage.ExtraShow(saved: extraShow).shows(model.snapshot?.extraUsage),
+                                           extra: MenuBarImage.ExtraShow(saved: extraShow).shows(model.snapshot?.extraUsage, asOf: model.savedAt),
                                            limits: MenuBarImage.Limits(saved: limits),
                                            projection: MenuBarImage.Projection(saved: projection),
                                            stale: model.isStale())

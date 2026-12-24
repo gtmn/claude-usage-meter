@@ -173,5 +173,12 @@ check("…and it counts to the reset", saidReached.resetsInWhenFull == 6 * 86400
 let nearly = budgetRow(199200)
 check("$1,992 of $2,000: still says when it runs out", !nearly.out && nearly.projectedPercent?.hasPrefix("out ") == true && nearly.resetsInWhenFull == nil)
 
+// When at risk, with saved numbers: the pace up to their fetch time, as the popup's "Runs out …".
+let half = Spend(used: Money(minor: 104000, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
+let halfway = UsageWindow(key: "extra_usage", percent: half.percent, resetsAt: monthEnd, spend: half)
+let fetched = monthEnd.addingTimeInterval(-16 * 86400), twoDaysOn = fetched.addingTimeInterval(2 * 86400)   // 15 Nov, 17 Nov
+check("at risk, saved numbers: shown at the pace up to their fetch time", MenuBarImage.ExtraShow.risk.shows(halfway, now: twoDaysOn, asOf: fetched))
+check("at risk, the same numbers as current: on track, so hidden", !MenuBarImage.ExtraShow.risk.shows(halfway, now: twoDaysOn))
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

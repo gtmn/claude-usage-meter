@@ -278,7 +278,7 @@ enum PreviewRenderer {
                                            palette: args.contains("mono") ? .mono : args.contains("alerts") ? .alerts : .colour,
                                            budgetAs: args.contains("amount") ? .amount : .percent,
                                            extra: MenuBarImage.ExtraShow(saved: args.first { $0.hasPrefix("extrashow=") }.map { String($0.dropFirst(10)) }
-                                               ?? (args.contains("extra") ? "always" : "off")).shows(model.snapshot?.extraUsage),
+                                               ?? (args.contains("extra") ? "always" : "off")).shows(model.snapshot?.extraUsage, asOf: model.savedAt),
                                            limits: args.contains("only5h") ? .session : args.contains("only7d") ? .week : .both,
                                            projection: args.contains("projected") || args.contains("beside") ? .on : .off,
                                            stale: args.contains("stale") || model.signedOut)
