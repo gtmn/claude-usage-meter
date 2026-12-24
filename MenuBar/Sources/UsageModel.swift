@@ -210,7 +210,8 @@ extension UsageHistory {
             w.key == "extra_usage" ? w.withReset(Spend.assumedReset(after: switchAt), assumed: true)
                 : w.withReset(w.resetsAt?.addingTimeInterval(-2 * 86400), assumed: w.resetIsAssumed)
         })
-        let other = sample(for: otherSnap, now: switchAt).points
+        // Its last point before the switch: one at that very moment would count as the new account's.
+        let other = sample(for: otherSnap, now: switchAt).points.filter { $0.t < switchAt }
         let mine = sample(for: snap, now: now).points.filter { $0.t.isAtOrAfter(switchAt) }
         var log = AccountLog(periods: [
             AccountPeriod(account: "sample-other", name: "Example Org", since: other.first?.t ?? switchAt, kind: otherSnap.planKind),
