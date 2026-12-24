@@ -555,8 +555,13 @@ check("no numbers yet: the account's own history all the same",
 // hours' highest are often more than an hour apart, which cut a line recorded all along into pieces.
 let lineStart = at("2026-12-01 00:00")
 func every10Min(_ minutes: Range<Int>) -> [(t: Date, value: Double)] {   // highest at :00 in even hours, at :50 in odd ones
-  stride(from: minutes.lowerBound, to: minutes.upperBound, by: 10).map { m in
-    (t: lineStart.addingTimeInterval(Double(m) * 60), value: Double(m / 60) * 0.1 + Double(m / 60 % 2 == 0 ? 50 - m % 60 : m % 60) * 0.05) }
+  // In steps with types: as one expression, the GitHub runner's compiler gave up type-checking it.
+  stride(from: minutes.lowerBound, to: minutes.upperBound, by: 10).map { (m: Int) -> (t: Date, value: Double) in
+    let hour: Int = m / 60, minute: Int = m % 60
+    let within: Int = hour % 2 == 0 ? 50 - minute : minute
+    let value: Double = Double(hour) * 0.1 + Double(within) * 0.05
+    return (t: lineStart.addingTimeInterval(Double(m) * 60), value: value)
+  }
 }
 let steady = ChartPoint.hourly(every10Min(0..<2880))
 check("a line recorded all along is one run", Set(steady.map(\.run)).count == 1)

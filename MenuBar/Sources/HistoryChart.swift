@@ -2285,9 +2285,14 @@ struct LimitsHistoryChart: View, Equatable {
 
     /// What the chart shows, for its accessibility label.
     private var what: String {
-        let parts = (draws(.session) ? ["session"] : []) + (week != nil && draws(.week) ? ["weekly"] : [])
-            + (shownModels().isEmpty ? [] : ["model"]) + (extra != nil ? ["extra"] : [])
-        let text = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts.first ?? "other accounts'"
+        // In steps: as one expression it was slow to type-check, and the GitHub runner's compiler gives up on those.
+        var parts: [String] = []
+        if draws(.session) { parts.append("session") }
+        if week != nil && draws(.week) { parts.append("weekly") }
+        if !shownModels().isEmpty { parts.append("model") }
+        if extra != nil { parts.append("extra") }
+        var text: String = parts.popLast() ?? "other accounts'"
+        if !parts.isEmpty { text = parts.joined(separator: ", ") + " and " + text }
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
