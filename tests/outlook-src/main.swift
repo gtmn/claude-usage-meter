@@ -2,31 +2,67 @@ import Foundation
 var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
 func at(_ s: String) -> Date { let f = DateFormatter(); f.timeZone = cal.timeZone; f.dateFormat = "yyyy-MM-dd HH:mm"; return f.date(from: s)! }
 let now = at("2026-11-08 00:49")  // Sunday just after midnight
-let cases: [(String, UsageWindow, Date)] = [
-  ("weekly 48%",         UsageWindow(key: "seven_day", percent: 48, resetsAt: at("2026-11-12 05:00")), now),
-  ("5h 19%",             UsageWindow(key: "five_hour", percent: 19, resetsAt: at("2026-11-08 03:20")), now),
-  ("5h burning fast",    UsageWindow(key: "five_hour", percent: 70, resetsAt: at("2026-11-08 03:20")), now),
-  ("weekly very heavy",  UsageWindow(key: "seven_day", percent: 80, resetsAt: at("2026-11-12 05:00")), now),
-  ("weekly safe",        UsageWindow(key: "seven_day", percent: 20, resetsAt: at("2026-11-12 05:00")), now),
-  ("weekly fresh 0%",    UsageWindow(key: "seven_day", percent: 0,  resetsAt: at("2026-11-14 05:00")), now),
-  ("limit reached",      UsageWindow(key: "seven_day", percent: 100, resetsAt: at("2026-11-12 05:00")), now),
-  ("hit this evening",   UsageWindow(key: "seven_day", percent: 90, resetsAt: at("2026-11-09 10:00")), at("2026-11-08 09:00")),
-  ("hit tomorrow morn.", UsageWindow(key: "seven_day", percent: 75, resetsAt: at("2026-11-10 10:00")), at("2026-11-08 09:00")),
-]
-for (name, w, n) in cases { print(name.padding(toLength: 20, withPad: " ", startingAt: 0), "→", w.outlook(now: n, calendar: cal)) }
-print("--- edge cases")
-print("same night, after midnight →", UsageWindow(key: "five_hour", percent: 60, resetsAt: at("2026-11-08 04:30")).outlook(now: at("2026-11-08 01:30"), calendar: cal))
-print("hit 02:00 tonight at 22:00 →", UsageWindow(key: "seven_day", percent: 95, resetsAt: at("2026-11-09 12:00")).outlook(now: at("2026-11-07 22:00"), calendar: cal))
-print("--- early window (first 15%)")
-let r5 = at("2026-11-08 15:00")   // 5h window started 10:00; 15% = 10:45
-print("5h 5% at +10 min    →", UsageWindow(key: "five_hour", percent: 5, resetsAt: r5).outlook(now: at("2026-11-08 10:10"), calendar: cal), "| projected:", UsageWindow(key: "five_hour", percent: 5, resetsAt: r5).projectedLimitAt(now: at("2026-11-08 10:10")) != nil)
-print("5h 30% at +44 min   →", UsageWindow(key: "five_hour", percent: 30, resetsAt: r5).outlook(now: at("2026-11-08 10:44"), calendar: cal))
-print("5h 30% at +45 min   →", UsageWindow(key: "five_hour", percent: 30, resetsAt: r5).outlook(now: at("2026-11-08 10:45"), calendar: cal))
-print("5h 58% at +20 min   →", UsageWindow(key: "five_hour", percent: 58, resetsAt: r5).outlook(now: at("2026-11-08 10:20"), calendar: cal), "| early burst, as if over 45 min")
-print("5h 15% at +20 min   →", UsageWindow(key: "five_hour", percent: 15, resetsAt: r5).outlook(now: at("2026-11-08 10:20"), calendar: cal))
-print("5h 100% at +20 min  →", UsageWindow(key: "five_hour", percent: 100, resetsAt: r5).outlook(now: at("2026-11-08 10:20"), calendar: cal))
-print("week 6% at +12 h    →", UsageWindow(key: "seven_day", percent: 6, resetsAt: at("2026-11-15 05:00")).outlook(now: at("2026-11-08 17:00"), calendar: cal))
-print("week 0% at +12 h    →", UsageWindow(key: "seven_day", percent: 0, resetsAt: at("2026-11-15 05:00")).outlook(now: at("2026-11-08 17:00"), calendar: cal))
+var failures = 0
+func check(_ name: String, _ got: String?, _ want: String?) {
+    let ok = got == want; print(ok ? "ok  " : "FAIL", name, got ?? "nil"); if !ok { failures += 1 }
+}
+/// A forecast's state in short: "runs out 11 Nov 02:17, lands 119%", "lasts, lands 38%", "too early".
+func state(_ w: UsageWindow, _ now: Date, asOf: Date? = nil) -> String {
+    let f = w.forecast(now: now, asOf: asOf)
+    let d = DateFormatter(); d.locale = Locale(identifier: "en_GB"); d.timeZone = cal.timeZone; d.dateFormat = "d MMM HH:mm"
+    let text = switch f.state {
+        case .noReset: "no reset"
+        case .full: "full"
+        case .tooEarly: "too early"
+        case .noHoursAtFull: "no hours at 100%"
+        case .nothingYet: "nothing yet"
+        case let .runsOut(at, lands): "runs out \(d.string(from: at)), lands \(Int(lands.rounded()))%"
+        case let .lasts(lands): "lasts, lands \(Int(lands.rounded()))%"
+    }
+    return text + (f.mayBeOutByNow ? ", maybe already" : "") + (f.fromEarlierPeriod ? ", earlier pace" : "")
+}
+func session(_ percent: Double, reset: String = "2026-11-08 15:00") -> UsageWindow { UsageWindow(key: "five_hour", percent: percent, resetsAt: at(reset)) }
+func week(_ percent: Double, reset: String = "2026-11-12 05:00") -> UsageWindow { UsageWindow(key: "seven_day", percent: percent, resetsAt: at(reset)) }
+
+print("--- forecast: the states")
+// The week began on 5 Nov at 05:00, so 67 h 49 min of 168 h are gone: 48% lands at 48 × 168 / 67.8.
+check("week 48%", state(week(48), now), "runs out 11 Nov 02:17, lands 119%")
+check("week 80%", state(week(80), now), "runs out 8 Nov 17:46, lands 198%")
+check("week 20%", state(week(20), now), "lasts, lands 50%")
+check("week 100%", state(week(100), now), "full")
+check("week 99.6%", state(week(99.6), now), "full")
+check("nothing used after the first 15%", state(week(0), now), "nothing yet")
+check("no reset time", state(UsageWindow(key: "seven_day", percent: 48, resetsAt: nil), now), "no reset")
+check("full without a reset time", state(UsageWindow(key: "seven_day", percent: 100, resetsAt: nil), now), "full")
+check("a limit whose length isn't known", state(UsageWindow(key: "one_day", percent: 48, resetsAt: at("2026-11-08 20:00")), now), "nothing yet")
+check("session 19%, 149 of 300 minutes in", state(session(19, reset: "2026-11-08 03:20"), now), "lasts, lands 38%")
+check("session 70%", state(session(70, reset: "2026-11-08 03:20"), now), "runs out 8 Nov 01:52, lands 141%")
+print("--- forecast: the first 15% (a session from 10:00: until 10:45)")
+check("5% at +10 min", state(session(5), at("2026-11-08 10:10")), "too early")
+check("15% at +20 min", state(session(15), at("2026-11-08 10:20")), "too early")
+check("58% at +20 min: an early burst, as if over 45 min", state(session(58), at("2026-11-08 10:20")), "runs out 8 Nov 10:52, lands 419%")
+check("30% at +44 min", state(session(30), at("2026-11-08 10:44")), "runs out 8 Nov 12:29, lands 201%")
+check("30% at +45 min: no jump", state(session(30), at("2026-11-08 10:45")), "runs out 8 Nov 12:30, lands 200%")
+check("100% at +20 min", state(session(100), at("2026-11-08 10:20")), "full")
+check("week 6% at +12 h", state(week(6, reset: "2026-11-15 05:00"), at("2026-11-08 17:00")), "too early")
+check("week 0% at +12 h", state(week(0, reset: "2026-11-15 05:00"), at("2026-11-08 17:00")), "nothing yet")
+print("--- forecast: saved numbers, at the pace up to their fetch time")
+check("40% two days in, seen two days later", state(week(40), at("2026-11-09 05:00"), asOf: at("2026-11-07 05:00")), "runs out 10 Nov 05:00, lands 140%")
+check("…the same as current numbers", state(week(40), at("2026-11-09 05:00")), "lasts, lands 70%")
+check("80% four days in, seen past its run-out", state(week(80), at("2026-11-11 05:00"), asOf: at("2026-11-09 05:00")), "runs out 10 Nov 05:00, lands 140%, maybe already")
+check("a fetch time ahead of the clock counts as now", state(week(40), at("2026-11-07 05:00"), asOf: at("2026-11-07 06:00")), "runs out 10 Nov 05:00, lands 140%")
+print("--- the outlook's wording, one per state")
+func says(_ name: String, _ w: UsageWindow, _ n: Date, _ want: String, asOf: Date? = nil) { check(name, w.outlook(now: n, asOf: asOf, calendar: cal), want) }
+says("runs out, days away", week(48), now, "Runs out Tuesday night, a day before Thursday's reset")
+says("runs out, within 12 h of the reset", session(70, reset: "2026-11-08 03:20"), now, "Runs out around 01:52, 1 h before the reset at 03:20")
+says("runs out before 05:00: tonight", week(95, reset: "2026-11-09 12:00"), at("2026-11-07 22:00"), "Runs out tonight, a day before Monday's reset")
+says("maybe already", week(80), at("2026-11-11 05:00"), "At that pace it may be used up by now — resets tomorrow morning", asOf: at("2026-11-09 05:00"))
+says("lasts", week(20), now, "Lasts until the reset — on track for about 50%")
+says("full", week(100), now, "Limit reached — resets Thursday at 05:00")
+says("full, resets today", session(100), at("2026-11-08 10:20"), "Limit reached — resets at 15:00, in 4 h 40 min")
+says("too early", session(5), at("2026-11-08 10:10"), "Too early to project")
+says("nothing yet", week(0), now, "Lasts until the reset")
+says("no reset", UsageWindow(key: "seven_day", percent: 48, resetsAt: nil), now, "48% used")
 print("--- monthly $ budget (Enterprise seat: no 5h/7d windows)")
 func parse(_ json: String) -> UsageSnapshot { try! UsageReader.parseOAuth(Data(json.utf8), now: now) }
 func describe(_ s: UsageSnapshot) {
@@ -101,38 +137,38 @@ print("  status-line fallback window: \(slOnly.spend.map { "\($0.used.formatted)
 print("--- pace marker tooltip")
 for (u, e) in [(41.0, 24.0), (8.0, 9.0), (20.0, 60.0), (95.0, 93.0), (0.0, 0.4)] { print(HumanTime.paceSummary(used: u, expected: e)) }
 print("--- menu bar projection")
-var failures = 0
-func check(_ name: String, _ got: String?, _ want: String?) {
-    let ok = got == want; print(ok ? "ok  " : "FAIL", name, got ?? "nil"); if !ok { failures += 1 }
+extension UsageWindow {
+    /// As the menu bar item shows it.
+    func projection(_ now: Date, asOf: Date? = nil, amount: Bool = false) -> String? { menuBarProjection(forecast(now: now, asOf: asOf), amount: amount) }
 }
 let wk = at("2026-11-12 05:00"), r5h = at("2026-11-08 15:00")
-check("week 48%: runs out, not capped", UsageWindow(key: "seven_day", percent: 48, resetsAt: wk).menuBarProjection(now: now), "→120%")
-check("week 20%: rounded to 5", UsageWindow(key: "seven_day", percent: 20, resetsAt: wk).menuBarProjection(now: now), "→50%")
-check("amount on a % limit falls back to %", UsageWindow(key: "seven_day", percent: 20, resetsAt: wk).menuBarProjection(now: now, amount: true), "→50%")
-check("5h 58% at +20 min: early burst", UsageWindow(key: "five_hour", percent: 58, resetsAt: r5h).menuBarProjection(now: at("2026-11-08 10:20")), "→420%")
-check("5h 5% at +10 min: too early", UsageWindow(key: "five_hour", percent: 5, resetsAt: r5h).menuBarProjection(now: at("2026-11-08 10:10")), nil)
-check("5h at 100%: nothing to project", UsageWindow(key: "five_hour", percent: 100, resetsAt: r5h).menuBarProjection(now: at("2026-11-08 10:20")), nil)
-check("week 0% at +12 h", UsageWindow(key: "seven_day", percent: 0, resetsAt: at("2026-11-15 05:00")).menuBarProjection(now: at("2026-11-08 17:00")), nil)
-check("no reset time", UsageWindow(key: "seven_day", percent: 48, resetsAt: nil).menuBarProjection(now: now), nil)
+check("week 48%: runs out, not capped", UsageWindow(key: "seven_day", percent: 48, resetsAt: wk).projection(now), "→120%")
+check("week 20%: rounded to 5", UsageWindow(key: "seven_day", percent: 20, resetsAt: wk).projection(now), "→50%")
+check("amount on a % limit falls back to %", UsageWindow(key: "seven_day", percent: 20, resetsAt: wk).projection(now, amount: true), "→50%")
+check("5h 58% at +20 min: early burst", UsageWindow(key: "five_hour", percent: 58, resetsAt: r5h).projection(at("2026-11-08 10:20")), "→420%")
+check("5h 5% at +10 min: too early", UsageWindow(key: "five_hour", percent: 5, resetsAt: r5h).projection(at("2026-11-08 10:10")), nil)
+check("5h at 100%: nothing to project", UsageWindow(key: "five_hour", percent: 100, resetsAt: r5h).projection(at("2026-11-08 10:20")), nil)
+check("week 0% at +12 h", UsageWindow(key: "seven_day", percent: 0, resetsAt: at("2026-11-15 05:00")).projection(at("2026-11-08 17:00")), nil)
+check("no reset time", UsageWindow(key: "seven_day", percent: 48, resetsAt: nil).projection(now), nil)
 let bSpend = Spend(used: Money(minor: 41280, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
 let bWin = UsageWindow(key: "extra_usage", percent: bSpend.percent, resetsAt: at("2026-12-01 00:00"), spend: bSpend)
-check("budget as amount, like the outlook's about $530", bWin.menuBarProjection(now: at("2026-11-24 09:51"), amount: true), "→$530")
-check("budget as %", bWin.menuBarProjection(now: at("2026-11-24 09:51")), "→25%")
+check("budget as amount, like the outlook's about $530", bWin.projection(at("2026-11-24 09:51"), amount: true), "→$530")
+check("budget as %", bWin.projection(at("2026-11-24 09:51")), "→25%")
 // Saved numbers project at the pace up to their fetch time, as the outlook does: 40% two days into the
 // week is 20%/day (→140%); taken as current four days in, it would look like 10%/day (→70%).
 check("saved numbers project from their fetch time", UsageWindow(key: "seven_day", percent: 40, resetsAt: wk)
-    .menuBarProjection(now: at("2026-11-09 05:00"), asOf: at("2026-11-07 05:00")), "→140%")
+    .projection(at("2026-11-09 05:00"), asOf: at("2026-11-07 05:00")), "→140%")
 // Rounding never shows less than is already used: 41% with 2 h left ends near 41.5, which rounds to 40.
-check("never below the % used", UsageWindow(key: "seven_day", percent: 41, resetsAt: wk).menuBarProjection(now: at("2026-11-12 03:00")), "→41%")
-check("never below the amount used", bWin.menuBarProjection(now: at("2026-11-30 23:00"), amount: true), "→$412")
+check("never below the % used", UsageWindow(key: "seven_day", percent: 41, resetsAt: wk).projection(at("2026-11-12 03:00")), "→41%")
+check("never below the amount used", bWin.projection(at("2026-11-30 23:00"), amount: true), "→$412")
 // The menu bar leaves out the thousands separator (narrow, and budgets stay in four digits); the
 // outlook keeps it ("about $1,580").
 let bigSpend = Spend(used: Money(minor: 123400, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
 let bigWin = UsageWindow(key: "extra_usage", percent: bigSpend.percent, resetsAt: at("2026-12-01 00:00"), spend: bigSpend)
-check("no thousands separator in the menu bar", bigWin.menuBarProjection(now: at("2026-11-24 09:51"), amount: true), "→$1580")
+check("no thousands separator in the menu bar", bigWin.projection(at("2026-11-24 09:51"), amount: true), "→$1580")
 check("…but the outlook keeps it", bigWin.outlook(now: at("2026-11-24 09:51"), calendar: cal), "Lasts until the reset — on track for about $1,580")
 print("--- colour: where a limit lands at the reset (red once it's reached)")
-func colour(_ w: UsageWindow, _ n: Date, asOf: Date? = nil) -> String { "\(w.colour(now: n, asOf: asOf))" }
+func colour(_ w: UsageWindow, _ n: Date, asOf: Date? = nil) -> String { "\(w.forecast(now: n, asOf: asOf).colour)" }
 let half = at("2026-11-08 17:00")   // halfway through the week that resets on 12 Nov, 05:00
 check("budget at 76% with a day left, heading for about 76%: green", colour(UsageWindow(key: "extra_usage",
     percent: 75.54, resetsAt: at("2026-12-01 00:00"), spend: Spend(used: Money(minor: 151083, exponent: 2, currency: "USD"),
@@ -195,25 +231,30 @@ check("$1,992 of $2,000 isn't used up", nearlyBudget.popupLine(now: nov24, calen
 check("…but red, as from 99.5% before", colour(nearlyBudget, nov24), "red")
 var saidReached = Spend(used: Money(minor: 194000, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
 saidReached.limitReached = true
+check("forecast: $1,992 of $2,000 runs out", state(nearlyBudget, nov24).hasPrefix("runs out") ? "runs out" : state(nearlyBudget, nov24), "runs out")
 let reachedAt97 = UsageWindow(key: "extra_usage", percent: 97, resetsAt: dec1, spend: saidReached)
 check("Claude says a budget at 97% is reached: used up", reachedAt97.popupLine(now: nov24, calendar: cal), "Budget used up · resets 1 Dec")
-check("…with no projection", reachedAt97.menuBarProjection(now: nov24), nil)
+check("forecast: reached, as Claude says", state(reachedAt97, nov24), "full")
+check("…with no projection", reachedAt97.projection(nov24), nil)
 print("--- extra usage at $0 with a forecast (early in a month)")
 /// Extra usage of a $50 limit, projected from the hours at 100%.
 func extraUsage(_ usedMinor: Int64, lands: Double?, runsOut: Date? = nil) -> UsageWindow {
     let s = Spend(used: Money(minor: usedMinor, exponent: 2, currency: "USD"), limit: Money(minor: 5000, exponent: 2, currency: "USD"))
     var w = UsageWindow(key: "extra_usage", percent: s.percent, resetsAt: dec1, spend: s)
-    w.forecast = ExtraForecast(endPercent: lands, runsOutAt: runsOut, perHour: lands == nil ? nil : 100, hoursAhead: 20, fullShare: 0.1)
+    w.extraForecast = ExtraForecast(endPercent: lands, runsOutAt: runsOut, perHour: lands == nil ? nil : 100, hoursAhead: 20, fullShare: 0.1)
     return w
 }
 let nov2 = at("2026-11-02 09:00")
 let quiet = extraUsage(0, lands: 40), heavyExtra = extraUsage(0, lands: 140, runsOut: at("2026-11-20 10:00"))
+check("forecast: from the hours at 100%, not the month's pace", state(quiet, nov2), "lasts, lands 40%")
+check("forecast: running out", state(heavyExtra, nov2), "runs out 20 Nov 10:00, lands 140%")
+check("forecast: no hour at 100% recorded", state(extraUsage(1000, lands: nil), nov2), "no hours at 100%")
 check("$0, heading for 40%: the popup says so", quiet.popupLine(now: nov2, calendar: cal), "On track for about $20 · resets 1 Dec")
-check("…the menu bar too", quiet.menuBarProjection(now: nov2, amount: true), "→$20")
+check("…the menu bar too", quiet.projection(nov2, amount: true), "→$20")
 check("…in green", colour(quiet, nov2), "green")
 check("$0, running out: orange, like the popup's warning", colour(heavyExtra, nov2), "orange")
 check("$0 and nothing to project from: still plain", colour(extraUsage(0, lands: nil), nov2), "plain")
-check("a budget at $0 without an earlier period has no projection", budget(0, assumed: false).menuBarProjection(now: at("2026-11-10 09:00")), nil)
+check("a budget at $0 without an earlier period has no projection", budget(0, assumed: false).projection(at("2026-11-10 09:00")), nil)
 print("--- a projection is never below what's used")
 let late = UsageWindow(key: "seven_day", percent: 41, resetsAt: wk)
 check("41% with 2 h left: the popup, as the menu bar's →41%", late.popupLine(now: at("2026-11-12 03:00"), calendar: cal), "On track for about 41% · resets 05:00")

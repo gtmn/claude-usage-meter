@@ -1467,10 +1467,8 @@ private struct BudgetLine: View {
         // Before the first recorded point the period started at zero, so that stretch is a gap too.
         let startsLate = points.first.map { $0.t.timeIntervalSince(start) > UsageHistory.fillableGap } ?? false
         let gaps = ChartGap.gaps((startsLate ? [(start, a.y(0))] : []) + points.map { ($0.t, a.y(Double($0.usedMinor ?? 0) / scale)) })
-        let projectable = !past && !window.isFull && !window.isTooEarlyToProject(now: now)
-            && window.hasProjectionBasis(now: now)
         let endPoint = past ? (t: line.last?.t ?? start, amount: line.last?.value ?? a.y(0)) : (t: now, amount: a.y(spend.used.amount))
-        let projected = projectable ? window.projectedPercentAtReset(now: now).map { spend.limit.amount * $0 / 100 } : nil
+        let projected = past ? nil : window.forecast(now: now).lands.map { spend.limit.amount * $0 / 100 }
         let projection = projected.map { to in
             // End label rounded like the outlook line ("on track for about $950"); left: what would be left.
             ChartProjection(now: now, from: a.y(spend.used.amount), end: reset, to: a.y(to),
@@ -2401,20 +2399,19 @@ struct LimitsHistoryChart: View {
     }
 
     /// Where the weekly line is headed: 100% at the moment it runs out, or the share at the reset.
-    /// Same numbers as the outlook sentence, so chart and text agree; nothing while it's too early.
+    /// The same forecast as the text's, so they agree; nothing without a projection.
     static func projection(_ w: UsageWindow, reset: Date, now: Date, short: String = "7d") -> ChartProjection? {
-        guard !w.isTooEarlyToProject(now: now), w.hasProjectionBasis(now: now),
-              !w.isFull else { return nil }
+        let forecast = w.forecast(now: now)
+        guard let lands = forecast.lands, let shown = forecast.landsShown else { return nil }
         let hover: (Double) -> String = { "\(short) ≈ \(Int($0.rounded()))% projected" }
-        if let hit = w.projectedLimitAt(now: now) {
+        if let hit = forecast.runsOutAt {
             // A week names the day and time; a budget's month the date.
             let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = short == "7d" ? "EEE HH:mm" : "d MMM"
             return ChartProjection(now: now, from: w.percent, end: hit, to: 100,
                                    endLabel: "100% \(f.string(from: hit))", hoverText: hover)
         }
-        guard let p = w.projectedPercentAtReset(now: now) else { return nil }
-        return ChartProjection(now: now, from: w.percent, end: reset, to: min(p, 100),
-                               endLabel: String(format: "≈ %.0f%%", w.projectedShownPercent(p)), hoverText: hover)   // as the outlook rounds
+        return ChartProjection(now: now, from: w.percent, end: reset, to: min(lands, 100),
+                               endLabel: String(format: "≈ %.0f%%", shown), hoverText: hover)
     }
 
     /// A week from the last reset to the next, `back` weeks before the current one.
@@ -2453,16 +2450,17 @@ struct LimitsHistoryChart: View {
     /// Where the session is headed, as the outlook says: 100% when it runs out, or the share at its
     /// reset. Only within the day shown (a session ending after midnight shows from tomorrow on).
     static func sessionProjection(_ w: UsageWindow, now: Date, dayEnd: Date) -> ChartProjection? {
-        guard let reset = w.resetsAt, !w.isTooEarlyToProject(now: now), w.percent > 0, !w.isFull else { return nil }
+        let forecast = w.forecast(now: now)
+        guard let reset = w.resetsAt, let lands = forecast.lands, let shown = forecast.landsShown else { return nil }
         let hover: (Double) -> String = { "5h ≈ \(Int($0.rounded()))% projected" }
-        if let hit = w.projectedLimitAt(now: now) {
+        if let hit = forecast.runsOutAt {
             guard hit < dayEnd else { return nil }
             return ChartProjection(now: now, from: w.percent, end: hit, to: 100,
                                    endLabel: "100% \(HumanTime.clock(hit))", hoverText: hover)
         }
-        guard reset < dayEnd, let p = w.projectedPercentAtReset(now: now) else { return nil }
-        return ChartProjection(now: now, from: w.percent, end: reset, to: min(p, 100),
-                               endLabel: String(format: "≈ %.0f%%", w.projectedShownPercent(p)), hoverText: hover)
+        guard reset < dayEnd else { return nil }
+        return ChartProjection(now: now, from: w.percent, end: reset, to: min(lands, 100),
+                               endLabel: String(format: "≈ %.0f%%", shown), hoverText: hover)
     }
 
     /// The hit a hover time falls in: from reaching 100% until the reset (or the last 100% seen).

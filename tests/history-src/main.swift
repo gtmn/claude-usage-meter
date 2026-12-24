@@ -231,21 +231,26 @@ check("a third of last month is enough",
 check("no pace for the 5 h session", nov.priorPace(for: UsageWindow(key: "five_hour", percent: 5, resetsAt: at("2026-12-01 05:00"))) == nil)
 var early = dec; early.priorPace = novPace
 let day1 = at("2026-12-01 03:00")
+/// Where a limit lands when it lasts, or when it runs out: nil in any other state.
+func lands(_ w: UsageWindow?, _ now: Date, asOf: Date? = nil) -> Double? {
+  switch w?.forecast(now: now, asOf: asOf).state { case let .lasts(p): p; case let .runsOut(_, p): p; default: nil }
+}
+func runsOut(_ w: UsageWindow?, _ now: Date) -> Bool { if case .runsOut = w?.forecast(now: now).state { true } else { false } }
 check("3 h into the month: projects instead of 'too early'",
-      !early.isTooEarlyToProject(now: day1) && early.projectsFromPriorPace(now: day1) && dec.isTooEarlyToProject(now: day1))
-let endPct = early.projectedPercentAtReset(now: day1) ?? 0
+      lands(early, day1) != nil && early.forecast(now: day1).fromEarlierPeriod && dec.forecast(now: day1).state == .tooEarly)
+let endPct = lands(early, day1) ?? 0
 check("…to about last month's total plus a little for the busy start (\(Int(endPct * 20))$)", (31...40).contains(endPct))
 check("…and says so", early.outlook(now: day1, calendar: cal) == "At last month's pace: about $720 by the reset")
 let rampEnd = at("2026-12-01 00:00").addingTimeInterval(31 * 86400 * 0.15)
 var atRamp = early; atRamp = UsageWindow(key: "extra_usage", percent: 10, resetsAt: early.resetsAt, spend: early.spend, priorPace: novPace)
 check("at 15% of the month the pace is this month's own (no jump)",
-      abs((atRamp.projectionPace(now: rampEnd) ?? 0) - 10 / rampEnd.timeIntervalSince(at("2026-12-01 00:00"))) < 1e-12)
+      abs((lands(atRamp, rampEnd) ?? 0) - 10 / 0.15) < 1e-9 && !atRamp.forecast(now: rampEnd).fromEarlierPeriod)
 var heavy = early; heavy.priorPace = 150 / (30 * 86400.0)
 check("a heavy last month projects running out, in plain words",
-      heavy.outlook(now: day1, calendar: cal).hasPrefix("At last month's pace: runs out") && heavy.projectedLimitAt(now: day1) != nil)
+      heavy.outlook(now: day1, calendar: cal).hasPrefix("At last month's pace: runs out") && runsOut(heavy, day1))
 var fresh = early; fresh = UsageWindow(key: "extra_usage", percent: 0, resetsAt: early.resetsAt, spend: early.spend, priorPace: novPace)
 check("right after the reset, with nothing spent yet, it still projects",
-      fresh.outlook(now: at("2026-12-01 00:10"), calendar: cal).hasPrefix("At last month's pace: about"))
+      lands(fresh, at("2026-12-01 00:10")) != nil && fresh.forecast(now: at("2026-12-01 00:10")).fromEarlierPeriod)
 let wk = UsageHistory(points: [HistoryPoint(t: at("2026-11-11 04:50"), key: "seven_day", percent: 70)])
 var week = UsageWindow(key: "seven_day", percent: 4, resetsAt: at("2026-11-18 05:00"))
 week.priorPace = wk.priorPace(for: week)
@@ -270,10 +275,10 @@ let fetched = at("2026-11-13 23:11"), monday = at("2026-11-16 09:00")
 check("saved numbers project at the pace up to their fetch time",
       novBudget.outlook(now: monday, asOf: fetched, calendar: cal) == "Lasts until the reset — on track for about $670")
 check("…while treating them as current projects lower (no spending since)",
-      (novBudget.projectedPercentAtReset(now: monday) ?? 0) < (novBudget.projectedPercentAtReset(now: fetched) ?? 0))
+      (lands(novBudget, monday) ?? 0) < (lands(novBudget, monday, asOf: fetched) ?? 0))
 let fast = UsageWindow(key: "seven_day", percent: 80, resetsAt: at("2026-11-17 05:00"))
 check("saved numbers whose pace ran out since: may be used up by now",
-      fast.outlook(now: at("2026-11-16 20:00"), asOf: at("2026-11-14 05:00"), calendar: cal).hasPrefix("At that pace it may be used up by now"))
+      fast.forecast(now: at("2026-11-16 20:00"), asOf: at("2026-11-14 05:00")).mayBeOutByNow)
 
 // The log reader: dedupes streamed lines, skips unpriced models and times outside the range.
 let logDir = dir.appendingPathComponent("projects/p")
@@ -497,16 +502,16 @@ func extraNow(week: Double, weekReset: String) -> UsageSnapshot {
     UsageWindow(key: "seven_day", percent: week, resetsAt: at(weekReset)),
     UsageWindow(key: "extra_usage", percent: spend10.percent, resetsAt: at("2027-01-01 00:00"), spend: spend10)])
 }
-let calmForecast = reading(extraNow(week: 4, weekReset: "2026-12-10 04:00"), fh).snapshot?.window("extra_usage")?.forecast
+let calmForecast = reading(extraNow(week: 4, weekReset: "2026-12-10 04:00"), fh).snapshot?.window("extra_usage")?.extraForecast
 check("forecast: about $1 an hour at 100%", abs((calmForecast?.perHour ?? 0) - 100) < 10)
 // 10 h of 672 at 100%; after the 10 Dec reset 524 h → about 7.8 h more: $10 + $7.80 of $50.
 check("forecast: a calm week lands near 36%, not an even-pace 160%", abs((calmForecast?.endPercent ?? 0) - 35.6) < 1.5)
 check("forecast: calm, no run-out", calmForecast?.runsOutAt == nil)
 let busy = reading(extraNow(week: 90, weekReset: "2026-12-05 12:00"), fh).snapshot?.window("extra_usage")
-check("forecast: the week running out adds its hours at 100% before its reset", (busy?.forecast?.hoursAhead ?? 0) > (calmForecast?.hoursAhead ?? 0) + 7)
+check("forecast: the week running out adds its hours at 100% before its reset", (busy?.extraForecast?.hoursAhead ?? 0) > (calmForecast?.hoursAhead ?? 0) + 7)
 let noRise = forecastHistory(fullFrom: at("2026-12-01 00:00"), fullHours: 10, extraRise: 0)
 let unknown = reading(extraNow(week: 4, weekReset: "2026-12-10 04:00"), noRise).snapshot?.window("extra_usage")
-check("forecast: nothing spent at 100% yet: no projection", unknown?.forecast?.endPercent == nil && unknown?.projectedPercentAtReset(now: at("2026-12-04 12:00")) == nil)
+check("forecast: nothing spent at 100% yet: no projection", unknown?.forecast(now: at("2026-12-04 12:00")).state == .noHoursAtFull)
 check("…and the outlook says why", unknown?.outlook(now: at("2026-12-04 12:00")).hasPrefix("Spent only while") == true)
 
 // Another account's amounts are another counter: the step at a switch is never spending.
@@ -528,7 +533,7 @@ check("…but its own rise since the switch is: using",
 var stepOnly = extraSnap(extra50)
 stepOnly = stepOnly.with(windows: [fullWeek, UsageWindow(key: "extra_usage", percent: extra50.percent, resetsAt: at("2027-01-01 00:00"), spend: extra50)])
 check("the forecast doesn't take the step at a switch for spending",
-      reading(stepOnly, bothFull, log: carriedLog).snapshot?.window("extra_usage")?.forecast?.perHour == nil)
+      reading(stepOnly, bothFull, log: carriedLog).snapshot?.window("extra_usage")?.extraForecast?.perHour == nil)
 
 // Carrying an account over brings its pace; separating it takes the pace away again.
 let earlierWeek = UsageHistory(points: stride(from: 0, through: 160, by: 4).map {

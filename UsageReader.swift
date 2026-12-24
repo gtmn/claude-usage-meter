@@ -118,6 +118,56 @@ public struct ExtraForecast: Equatable {
     public var fullShare: Double
 }
 
+/// Where a limit is heading: the one answer the popup, the menu bar item, the charts, the colours and
+/// the CLI all show (`UsageWindow.forecast`). They format it and decide nothing themselves.
+public struct Forecast: Equatable {
+    public enum State: Equatable {
+        /// No reset time, so no end to project to.
+        case noReset
+        /// Reached (`UsageWindow.isFull`): nothing to project any more.
+        case full
+        /// Still in the first 15% with no earlier period to go by, and not yet past 15% used.
+        case tooEarly
+        /// Extra usage only: none was spent at 100% yet, so there's no rate to go by.
+        case noHoursAtFull
+        /// Nothing used and no earlier period to go by, or a limit whose length isn't known.
+        case nothingYet
+        /// Runs out before the reset; `lands`: the % it would reach by then.
+        case runsOut(at: Date, lands: Double)
+        /// Lasts until the reset, at `lands` % by then.
+        case lasts(lands: Double)
+    }
+    public let state: State
+    /// In the first 15%, leaning on an earlier period's pace (`UsageWindow.priorPeriodName`).
+    public var fromEarlierPeriod = false
+    /// Saved numbers whose pace ran out between their fetch and now.
+    public var mayBeOutByNow = false
+    /// Too little to judge the pace by, so not whether it's ahead either. Extra usage without a rate
+    /// (`noHoursAtFull`) stays so once it's full.
+    public var paceUnknown = false
+    /// What's used now, in %.
+    let used: Double
+
+    /// When it runs out, if before the reset; nil once it's full.
+    public var runsOutAt: Date? { if case let .runsOut(at, _) = state { at } else { nil } }
+    /// Where it lands at the reset, in % of the limit (can exceed 100); nil without a projection.
+    public var lands: Double? {
+        switch state { case let .runsOut(_, p), let .lasts(p): p; default: nil }
+    }
+    /// `lands` as it's shown: rounded to 5%, never below the % used ("41% →40%" late in a window).
+    public var landsShown: Double? { lands.map { max(($0 / 5).rounded() * 5, used.rounded()) } }
+    /// The colour in the menu bar and the popup's bars: red once it's reached (from 99.5%, where it
+    /// shows as 100%), and otherwise from where it lands at the reset, as shown: orange from 90%
+    /// (running out before the reset included), yellow from 80%, green below. Plain without a
+    /// projection. Claude's own warning (`severity`) isn't used: it comes at a fixed share of the
+    /// limit, also with the period nearly over.
+    public var colour: LimitColour {
+        if state == .full || !(used < 99.5) { return .red }
+        guard let landsShown else { return .plain }
+        return landsShown >= 90 ? .orange : landsShown >= 80 ? .yellow : .green
+    }
+}
+
 public struct UsageWindow: Equatable {
     public let key: String          // e.g. "five_hour", "seven_day", "seven_day_opus", "extra_usage"
     public let percent: Double      // 0...100
@@ -137,7 +187,7 @@ public struct UsageWindow: Equatable {
     public var priorPeriodsBack = 1
     /// Pro/Max extra usage: its projection from the hours the 5h and weekly limits are expected to
     /// spend at 100% (worked out in `AccountReading`), instead of an even pace over the month.
-    public var forecast: ExtraForecast? = nil
+    public var extraForecast: ExtraForecast? = nil
 
     /// Window length, inferred from the key ("five_hour" → 5h, "seven_day*" → 7d,
     /// "extra_usage" → the budget period, by default the calendar month that ends at `resetsAt`).
@@ -176,111 +226,58 @@ public struct UsageWindow: Equatable {
     /// little history on its own: a few percent in the first hours would project to running out.
     static let rampShare = 0.15
 
-    private func elapsed(now: Date) -> (elapsed: TimeInterval, length: TimeInterval, reset: Date)? {
-        guard let reset = resetsAt, let d = duration else { return nil }
-        return (now.timeIntervalSince(reset.addingTimeInterval(-d)), d, reset)
-    }
-
-    /// Still in the first 15% with no earlier period to go by, and not yet past 15% used. Past it,
-    /// usage is already ahead of an even pace for the whole first 15%: no longer noise, so it
-    /// projects (and alerts) from then on, e.g. 58% twenty minutes into a session.
-    public func isTooEarlyToProject(now: Date = Date()) -> Bool {
-        if let forecast { return forecast.endPercent == nil }
-        guard let e = elapsed(now: now) else { return false }
-        return e.elapsed < e.length * Self.rampShare && priorPace == nil && !usedPastRamp
-    }
-
-    /// More used than an even pace would use in the whole first 15% of the window.
-    private var usedPastRamp: Bool { percent > Self.rampShare * 100 }
-
-    /// In the first 15%, leaning on the previous period's pace.
-    public func projectsFromPriorPace(now: Date = Date()) -> Bool {
-        guard forecast == nil, let e = elapsed(now: now) else { return false }
-        return e.elapsed < e.length * Self.rampShare && priorPace != nil
-    }
-
-    /// Something to project from: usage, an earlier period's pace, or extra usage's own forecast.
-    func hasProjectionBasis(now: Date) -> Bool {
-        percent > 0 || projectsFromPriorPace(now: now) || forecast?.endPercent != nil
-    }
-
-    /// Projection pace in percent per second. After the first 15% of the window: the average so far.
-    /// Before that, as if the previous period's pace filled the rest of the first 15%, so the
-    /// projection starts at last period's pace and moves smoothly to this period's own. With no
-    /// earlier period but already past 15% used: as if that usage took the whole first 15%, the
-    /// slowest it can be going, so an early burst warns without overstating it.
-    public func projectionPace(now: Date = Date()) -> Double? {
-        guard let e = elapsed(now: now) else { return nil }
-        let ramp = e.length * Self.rampShare
-        if e.elapsed >= ramp { return percent / e.elapsed }
-        guard let prior = priorPace else { return usedPastRamp ? percent / ramp : nil }
-        return (percent + prior * (ramp - max(e.elapsed, 0))) / ramp
-    }
-
-    /// When 100% is reached at the projection pace. nil if nothing is used (and there's no
-    /// earlier pace), it's too early to tell, or the limit won't be hit before the reset.
-    public func projectedLimitAt(now: Date = Date()) -> Date? {
-        guard let reset = resetsAt else { return nil }
-        if isFull { return now }
-        if let forecast { return forecast.runsOutAt }
-        guard percent > 0 || projectsFromPriorPace(now: now),
-              let pace = projectionPace(now: now), pace > 0 else { return nil }
-        let hit = now.addingTimeInterval((100 - percent) / pace)
-        return hit < reset ? hit : nil
-    }
-
-    /// Where usage lands at reset at the projection pace (can exceed 100).
-    public func projectedPercentAtReset(now: Date = Date()) -> Double? {
-        if let forecast { return forecast.endPercent }
-        guard let e = elapsed(now: now), e.elapsed > 0 || priorPace != nil,
-              let pace = projectionPace(now: now) else { return nil }
-        return percent + pace * max(e.reset.timeIntervalSince(now), 0)
-    }
-
-    /// The menu bar's Projection setting: where usage lands at the reset, rounded to 5% like the
-    /// outlook and not capped ("→35%", "→140%" when it runs out first), or with `amount` on a $
-    /// limit, the rounded amount ("→$530"). nil where the outlook gives no figure either: no reset,
-    /// at the limit, too early, or nothing used and no earlier pace.
-    /// `asOf`: when saved numbers were fetched; like the outlook, it projects at the pace up to then.
-    public func menuBarProjection(now: Date = Date(), asOf: Date? = nil, amount: Bool = false) -> String? {
-        guard let end = projectionEnd(now: now, asOf: asOf) else { return nil }
-        // Rounding never shows less than is already used ("41% →40%" late in a window).
-        if amount, let spend {
-            let rounded = spend.approxUnits(percent: end)
-            return "→" + (rounded < spend.used.amount.rounded(.down) ? spend.used.wholeUnits : spend.approx(percent: end, grouping: false))
-        }
-        return String(format: "→%.0f%%", projectedShownPercent(end))
-    }
-
-    /// The colour of this limit in the menu bar and the popup's bars: red once it's reached, and
-    /// otherwise from where it lands at the reset, as the Projection setting shows it (rounded to 5%):
-    /// orange from 90% (running out before the reset included), yellow from 80%, green below. Plain
-    /// without a projection (too early, no reset time). Claude's own warning (`severity`) isn't
-    /// used: it comes at a fixed share of the limit, also with the period nearly over.
-    public func colour(now: Date = Date(), asOf: Date? = nil) -> LimitColour {
-        if !(percent < 99.5) || isFull { return .red }
-        guard let end = projectionEnd(now: now, asOf: asOf) else { return .plain }
-        let shown = projectedShownPercent(end)
-        return shown >= 90 ? .orange : shown >= 80 ? .yellow : .green
-    }
-
-    /// Where usage lands at the reset, for the menu bar (its projection and colour); nil where the
-    /// outlook gives no figure either. Saved numbers project at the pace up to `asOf`.
-    private func projectionEnd(now: Date, asOf: Date?) -> Double? {
+    /// Where this limit is heading. `asOf`: when the numbers were fetched, if earlier than `now` (saved
+    /// numbers): the projection runs from then, at the pace up to then.
+    public func forecast(now: Date = Date(), asOf: Date? = nil) -> Forecast {
         let at = min(asOf ?? now, now)
-        guard resetsAt != nil, !isFull, !isTooEarlyToProject(now: at),
-              hasProjectionBasis(now: at) else { return nil }
-        return projectedPercentAtReset(now: at)
+        func heading(_ hit: Date?, _ lands: Double, _ reset: Date, fromEarlier: Bool = false) -> Forecast {
+            guard let hit, hit < reset else { return Forecast(state: .lasts(lands: lands), fromEarlierPeriod: fromEarlier, used: percent) }
+            return Forecast(state: .runsOut(at: hit, lands: lands), fromEarlierPeriod: fromEarlier,
+                            mayBeOutByNow: hit.isAtOrBefore(now), used: percent)
+        }
+        let noRate = extraForecast.map { $0.endPercent == nil } ?? false
+        if isFull { return Forecast(state: .full, paceUnknown: noRate, used: percent) }
+        guard let reset = resetsAt else { return Forecast(state: .noReset, used: percent) }
+        if let extraForecast {
+            guard let lands = extraForecast.endPercent else { return Forecast(state: .noHoursAtFull, paceUnknown: true, used: percent) }
+            return heading(extraForecast.runsOutAt, lands, reset)
+        }
+        guard let length = duration else { return Forecast(state: .nothingYet, used: percent) }
+        // The pace, in percent per second. After the first 15% of the window: the average so far.
+        // Before that, as if the previous period's pace filled the rest of the first 15%, so the
+        // projection starts at last period's pace and moves smoothly to this period's own. With no
+        // earlier period: too early, until usage is past 15%. By then it's ahead of an even pace for the
+        // whole first 15%, no longer noise, so it projects as if that usage took the whole first 15%: the
+        // slowest it can be going, so an early burst (58% twenty minutes into a session) warns without
+        // overstating it.
+        let elapsed = at.timeIntervalSince(reset.addingTimeInterval(-length)), ramp = length * Self.rampShare
+        let early = elapsed < ramp
+        let pace: Double
+        if early, let priorPace {
+            pace = (percent + priorPace * (ramp - max(elapsed, 0))) / ramp
+        } else if !(percent > 0) {
+            return Forecast(state: .nothingYet, used: percent)
+        } else if early, !(percent > Self.rampShare * 100) {
+            return Forecast(state: .tooEarly, paceUnknown: true, used: percent)
+        } else {
+            pace = percent / max(elapsed, ramp)
+        }
+        return heading(pace > 0 ? at.addingTimeInterval((100 - percent) / pace) : nil,
+                       percent + pace * max(reset.timeIntervalSince(at), 0), reset, fromEarlier: early && priorPace != nil)
     }
 
-    /// Where usage lands at the reset as the menu bar shows it (rounded to 5%), or nil as for
-    /// `menuBarProjection`: for extra usage counted down ("→70% left").
-    public func menuBarProjectedShare(now: Date = Date(), asOf: Date? = nil) -> Double? {
-        projectionEnd(now: now, asOf: asOf).map(projectedShownPercent)
+    /// The menu bar's Projection setting: where usage lands at the reset, not capped ("→35%",
+    /// "→140%" when it runs out first), or with `amount` on a $ limit, the rounded amount ("→$530").
+    /// nil without a projection.
+    public func menuBarProjection(_ forecast: Forecast, amount: Bool = false) -> String? {
+        guard let lands = forecast.lands, let shown = forecast.landsShown else { return nil }
+        if amount, let spend {
+            // Never less than the amount used, as the item shows it (rounded down).
+            let rounded = spend.approxUnits(percent: lands)
+            return "→" + (rounded < spend.used.amount.rounded(.down) ? spend.used.wholeUnits : spend.approx(percent: lands, grouping: false))
+        }
+        return String(format: "→%.0f%%", shown)
     }
-
-    /// Rounded to 5%, never below the % used.
-    func projectedShownPercent(_ end: Double) -> Double { max((end / 5).rounded() * 5, percent.rounded()) }
 
     /// "last month's", "last week's", "yesterday's" (or "an earlier week's", …): the period the
     /// prior pace comes from.
@@ -291,20 +288,36 @@ public struct UsageWindow: Equatable {
         return unit == "day" ? "yesterday's" : "last \(unit)'s"
     }
 
+    /// "Tuesday night, a day before Thursday's reset", "around 01:52, 1 h before the reset at 03:20"; and
+    /// whether it ends by naming the reset (where the popup marks an assumed one).
+    private func runout(_ hit: Date, reset: Date, now: Date, calendar: Calendar) -> (text: String, namesResetLast: Bool) {
+        let early = HumanTime.span(reset.timeIntervalSince(hit))
+        if reset.timeIntervalSince(now) < 12 * 3600 {
+            return ("around \(HumanTime.clock(hit, calendar.timeZone)), \(early) before the reset at \(HumanTime.clock(reset, calendar.timeZone))", false)
+        }
+        return ("\(HumanTime.moment(hit, now: now, calendar: calendar)), \(early) before "
+                + "\(HumanTime.dayName(reset, now: now, calendar: calendar, possessive: true)) reset", true)
+    }
+
+    /// Where it lands in words: "45%", or on a $ limit "$490".
+    private func figure(_ forecast: Forecast, _ lands: Double) -> String {
+        spend?.approxFromUsed(percent: lands) ?? String(format: "%.0f%%", forecast.landsShown ?? lands)
+    }
+
     /// Plain-language outlook, e.g. "Runs out Tuesday night, a day before Thursday's reset"
     /// or "Lasts until the reset — on track for about 45%". Where it only restates the reset, it
-    /// leaves the date out: the popup and the CLI show the reset time on their own line.
-    /// `asOf`: when the numbers were fetched, if earlier than `now` (saved numbers). Projections
-    /// run from then, at the pace up to then; the wording ("tonight", "Thursday's reset") is from now.
+    /// leaves the date out: the CLI shows the reset time on its own line.
+    /// `asOf`: as for `forecast`; the wording ("tonight", "Thursday's reset") is from now.
     public func outlook(now: Date = Date(), asOf: Date? = nil, calendar: Calendar = .current) -> String {
         guard let reset = resetsAt else { return String(format: "%.0f%% used", percent) }
-        let at = min(asOf ?? now, now)
         // A monthly reset falls around midnight, which `moment` would call "the night before"
         // ("resets on 30 Nov" for 00:00 on 1 Dec), so it's named by its date instead.
         let resetMoment = spend == nil
             ? HumanTime.moment(reset, now: now, calendar: calendar)
             : HumanTime.onDay(reset, now: now, calendar: calendar)
-        if isFull {
+        let f = forecast(now: now, asOf: asOf)
+        switch f.state {
+        case .full:
             // Nothing to estimate any more: the exact reset ("at 13:50, in 1 h 10 min",
             // "tomorrow at 05:00"). A budget keeps its day ("on 1 Dec").
             guard spend == nil else { return "Budget used up — resets \(resetMoment)" }
@@ -313,42 +326,29 @@ public struct UsageWindow: Equatable {
             let when = day == "today" ? "at \(clock), in \(HumanTime.exactSpan(reset.timeIntervalSince(now)))"
                                       : "\(day) at \(clock)"
             return "Limit reached — resets \(when)"
-        }
-        let fromPrior = projectsFromPriorPace(now: at)
-        if let hit = projectedLimitAt(now: at) {
-            // Saved numbers whose pace ran out between then and now.
-            if hit.isAtOrBefore(now) {
-                return "At that pace it may be used up by now — resets \(resetMoment)"
-            }
+        case .runsOut where f.mayBeOutByNow:
+            return "At that pace it may be used up by now — resets \(resetMoment)"
+        case let .runsOut(hit, _) where f.fromEarlierPeriod:
             // Early on it's last period's pace, said so; the exact margin would be false precision.
-            if fromPrior {
-                return "At \(priorPeriodName) pace: runs out \(HumanTime.moment(hit, now: now, calendar: calendar))"
-            }
-            let early = HumanTime.span(reset.timeIntervalSince(hit))
-            if reset.timeIntervalSince(now) < 12 * 3600 {
-                return "Runs out around \(HumanTime.clock(hit, calendar.timeZone)), \(early) before the reset at \(HumanTime.clock(reset, calendar.timeZone))"
-            }
-            return "Runs out \(HumanTime.moment(hit, now: now, calendar: calendar)), \(early) before \(HumanTime.dayName(reset, now: now, calendar: calendar, possessive: true)) reset"
-        }
-        if let forecast, forecast.endPercent == nil {
+            return "At \(priorPeriodName) pace: runs out \(HumanTime.moment(hit, now: now, calendar: calendar))"
+        case let .runsOut(hit, _):
+            return "Runs out " + runout(hit, reset: reset, now: now, calendar: calendar).text
+        case let .lasts(lands) where f.fromEarlierPeriod:
+            return "At \(priorPeriodName) pace: about \(figure(f, lands)) by the reset"
+        case let .lasts(lands):
+            return "Lasts until the reset — on track for about \(figure(f, lands))"
+        case .noHoursAtFull:
             return "Spent only while a 5h or weekly limit is full: projects once that has happened"
+        case .tooEarly: return "Too early to project"
+        case .nothingYet, .noReset: return "Lasts until the reset"
         }
-        if percent > 0, isTooEarlyToProject(now: at) { return "Too early to project" }
-        if let end = projectedPercentAtReset(now: at), hasProjectionBasis(now: at) {
-            let figure = spend.map { $0.approxFromUsed(percent: end) } ?? String(format: "%.0f%%", projectedShownPercent(end))
-            if fromPrior {
-                return "At \(priorPeriodName) pace: about \(figure) by the reset"
-            }
-            return "Lasts until the reset — on track for about \(figure)"
-        }
-        return "Lasts until the reset"
     }
 
-    /// The popup's one line under a bar (2026-12-02): what the outlook says when it says something,
-    /// and the reset once ("Limit reached · resets tomorrow 04:59", "On track for about 45% · resets
+    /// The popup's one line under a bar (2026-12-02): the forecast where it says something, and the
+    /// reset once ("Limit reached · resets tomorrow 04:59", "On track for about 45% · resets
     /// 20:09", "Resets 20:09"). A runout already names its reset ("8 h before Saturday's reset"), so
     /// it's left as it is. `sameResetAs`: the row above resets at the same time ("the week"), said
-    /// instead of the time again. The CLI keeps `outlook` and its own reset line.
+    /// instead of the time again. The CLI has `outlook` and its own reset line.
     public func popupLine(now: Date = Date(), asOf: Date? = nil, calendar: Calendar = .current,
                           sameResetAs: String? = nil, resetShown: Bool = true) -> String {
         guard let reset = resetsAt else { return "" }
@@ -356,25 +356,28 @@ public struct UsageWindow: Equatable {
         let resets = sameResetAs.map { "resets with \($0)" }
             ?? "resets \(Self.shortReset(reset, now: now, calendar: calendar, monthly: spend != nil))\(assumed)"
         func joined(_ s: String) -> String { resetShown ? s + " · " + resets : s }
-        let text = outlook(now: now, asOf: asOf, calendar: calendar)
-        if isFull {
+        let f = forecast(now: now, asOf: asOf)
+        switch f.state {
+        case .full:
             guard spend == nil else { return joined("Budget used up") }
             if sameResetAs == nil, resetShown, HumanTime.dayName(reset, now: now, calendar: calendar) == "today" {
                 return "Limit reached · resets \(HumanTime.clock(reset, calendar.timeZone)), in \(HumanTime.exactSpan(reset.timeIntervalSince(now)))"
             }
             return joined("Limit reached")
+        case .runsOut where f.mayBeOutByNow: return joined("At that pace it may be used up by now")
+        case let .runsOut(hit, _) where f.fromEarlierPeriod:
+            return "At \(priorPeriodName) pace: runs out \(HumanTime.moment(hit, now: now, calendar: calendar))"
+        case let .runsOut(hit, _):
+            // It names its reset ("the 1 Jan reset"): marked there when it's assumed.
+            let (text, namesResetLast) = runout(hit, reset: reset, now: now, calendar: calendar)
+            return "Runs out " + text + (namesResetLast ? assumed : "")
+        case let .lasts(lands) where f.fromEarlierPeriod: return joined("At \(priorPeriodName) pace: about \(figure(f, lands))")
+        case let .lasts(lands): return joined("On track for about \(figure(f, lands))")
+        case .tooEarly: return joined("Too early to project")
+        // Nothing to say but the reset; why extra usage has no projection is in its hover.
+        case .noHoursAtFull, .nothingYet, .noReset:
+            return resetShown ? resets.prefix(1).uppercased() + resets.dropFirst() : ""
         }
-        // A runout names its reset ("the 1 Jan reset"): marked there when it's assumed.
-        if text.hasPrefix("Runs out") { return text + (resetIsAssumed && text.hasSuffix("reset") ? "*" : "") }
-        if !resetShown, text == "Lasts until the reset" { return "" }
-        if text.hasPrefix("At that pace it may be used up by now") { return joined("At that pace it may be used up by now") }
-        if text.hasPrefix("At "), text.hasSuffix(" by the reset") { return joined(String(text.dropLast(" by the reset".count))) }
-        if text.hasPrefix("At ") { return text }   // "At last week's pace: runs out Friday"
-        if text == "Too early to project" { return joined(text) }
-        if text.hasPrefix("Lasts until the reset — on track") {
-            return joined("On track" + text.dropFirst("Lasts until the reset — on track".count))
-        }
-        return resetShown ? resets.prefix(1).uppercased() + resets.dropFirst() : ""
     }
 
     /// "resets 1 Jan*" for the amounts line ("*": assumed, see the footnote).
@@ -924,7 +927,7 @@ public enum LastUsage {
     }
 }
 
-/// A limit's colour, from least to most urgent (see `UsageWindow.colour`).
+/// A limit's colour, from least to most urgent (see `Forecast.colour`).
 public enum LimitColour: Int, Comparable, Sendable {
     case plain, green, yellow, orange, red
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }

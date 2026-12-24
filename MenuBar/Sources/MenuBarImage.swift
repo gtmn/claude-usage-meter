@@ -30,7 +30,7 @@ enum MenuBarImage {
         var percent: Double
         /// Where usage would be by now if spread evenly (the pace marker), when known.
         var expected: Double? = nil
-        /// Its colour: from where it lands at the reset, red once reached (`UsageWindow.colour`).
+        /// Its colour: from where it lands at the reset, red once reached (`Forecast.colour`).
         var colour: LimitColour = .plain
         /// Too early in the window to judge the pace (as the outlook says "Too early to project").
         var tooEarly = false
@@ -69,13 +69,14 @@ enum MenuBarImage {
             self.label = label
             percent = w.percent
             expected = w.expectedPercent(now: now)
-            colour = w.colour(now: now, asOf: asOf)
-            tooEarly = w.isTooEarlyToProject(now: now)
+            let forecast = w.forecast(now: now, asOf: asOf)
+            colour = forecast.colour
+            tooEarly = forecast.paceUnknown
             duration = w.duration
             amount = w.spend?.used.wholeUnits
             out = w.spend != nil && w.isFull
-            projectedPercent = w.menuBarProjection(now: now, asOf: asOf)
-            projectedAmount = w.spend == nil ? nil : w.menuBarProjection(now: now, asOf: asOf, amount: true)
+            projectedPercent = w.menuBarProjection(forecast)
+            projectedAmount = w.spend == nil ? nil : w.menuBarProjection(forecast, amount: true)
             if left, let spend = w.spend {
                 countsDown = true
                 percent = max(100 - w.percent, 0)
@@ -85,14 +86,13 @@ enum MenuBarImage {
             }
             // A $ limit heading past its limit: when it runs out ("out 16 Dec"), not "→140%". The
             // projection is always what's spent by the reset, also when counting what's left.
-            if w.spend != nil, !w.isFull, let hit = w.projectedLimitAt(now: min(asOf ?? now, now)),
-               let reset = w.resetsAt, hit < reset {
+            if w.spend != nil, let hit = forecast.runsOutAt {
                 let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM"
                 projectedPercent = "out " + f.string(from: hit); projectedAmount = projectedPercent
             }
-            if w.isFull {
+            if forecast.state == .full {
                 resetsInWhenFull = w.resetsAt.map { max($0.timeIntervalSince(now), 0) }
-            } else if let hit = w.projectedLimitAt(now: min(asOf ?? now, now)) {
+            } else if let hit = forecast.runsOutAt {
                 runsOutIn = max(hit.timeIntervalSince(now), 0)
                 runsOutEarly = w.resetsAt.map { max($0.timeIntervalSince(hit), 0) }
             }
@@ -294,11 +294,9 @@ enum MenuBarImage {
             case .off: return false
             case .always: return true
             case .used: return (w.spend?.used.minor ?? 0) > 0
-            case .risk: return w.spend.map(Self.usedUp) == true || w.projectedLimitAt(now: min(asOf ?? now, now)) != nil
+            case .risk: return w.isFull || w.forecast(now: now, asOf: asOf).runsOutAt != nil
             }
         }
-        /// Its monthly limit reached: the item says "out".
-        static func usedUp(_ s: Spend) -> Bool { s.limitReached || s.remaining.minor <= 0 }
         /// Before 0.2 it was on or off (`menuBarShowExtra`): on becomes Always, a chosen Off stays
         /// Off, and never set gets When used.
         static func migrate(_ d: UserDefaults) {

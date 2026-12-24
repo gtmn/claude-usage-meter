@@ -173,6 +173,12 @@ check("…and it counts to the reset", saidReached.resetsInWhenFull == 6 * 86400
 let nearly = budgetRow(199200)
 check("$1,992 of $2,000: still says when it runs out", !nearly.out && nearly.projectedPercent?.hasPrefix("out ") == true && nearly.resetsInWhenFull == nil)
 
+// Used up before any was spent at 100%: no rate to judge the pace by, so no "+85" beside "out".
+var usedUpNoRate = UsageWindow(key: "extra_usage", percent: 100, resetsAt: monthEnd,
+                               spend: Spend(used: Money(minor: 5000, exponent: 2, currency: "USD"), limit: Money(minor: 5000, exponent: 2, currency: "USD")))
+usedUpNoRate.extraForecast = ExtraForecast(endPercent: nil, runsOutAt: nil, perHour: nil, hoursAhead: 5, fullShare: 0)
+check("used up with no rate yet: out, without +N", { let r = MenuBarImage.Row(usedUpNoRate, label: "$", now: weekBefore); return r.out && r.lead == nil }())
+
 // When at risk, with saved numbers: the pace up to their fetch time, as the popup's "Runs out …".
 let half = Spend(used: Money(minor: 104000, exponent: 2, currency: "USD"), limit: Money(minor: 200000, exponent: 2, currency: "USD"))
 let halfway = UsageWindow(key: "extra_usage", percent: half.percent, resetsAt: monthEnd, spend: half)

@@ -66,6 +66,17 @@ options that were ruled out, so they aren't tried again.
   whole first 15%, which isn't noise, so it projects at usage ÷ the first 15% (the slowest it can be going:
   warns without overstating) and the pace colours apply. 58% twenty minutes in: runs out in about 30
   minutes, where the rate so far would say 15.
+- **One forecast, formatted everywhere** (2026-12-24). `UsageWindow.forecast` (UsageReader.swift, since the CLI is
+  built without the other files) says where a limit is heading, as a state: full, too early, runs out at,
+  lasts at, … The popup, the menu bar item, the charts, the colours and the CLI repeated the "can we project
+  yet" check, and the popup read the outlook's English back, so they disagreed. Settled with it:
+  - **Full means full everywhere:** a session or week from 99.5%, where it shows as 100%; a $ limit once the
+    money is gone or Claude says so, as $1,992 of $2,000 isn't used up (red from 99.5% all the same). Nothing is
+    projected past a full limit: the chart drew on above it.
+  - **Extra usage at $0 shows its forecast**, as weeks and budgets with an earlier pace do: the popup warned
+    while the bar stayed grey.
+  - **A projection is never below what's used,** also in the popup and the charts, not only the item.
+  - **When at risk** takes old saved numbers at the pace up to their fetch time, like the rest.
 
 ## Menu bar
 

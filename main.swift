@@ -7,9 +7,12 @@ func show(_ s: UsageSnapshot) {
     for w in s.windows {
         var extra = w.resetsAt.map { "resets \(df.string(from: $0))" } ?? ""
         if let pace = w.expectedPercent() { extra += String(format: "  pace %.0f%%", pace) }
-        if w.isFull { extra += "  ⚠️ limit reached" }
-        else if let hit = w.projectedLimitAt() { extra += "  ⚠️ limit ~\(df.string(from: hit))" }
-        else if w.resetsAt != nil && w.percent > 0 && !w.isTooEarlyToProject() { extra += "  ok until reset" }
+        switch w.forecast().state {
+        case .full: extra += "  ⚠️ limit reached"
+        case let .runsOut(at, _): extra += "  ⚠️ limit ~\(df.string(from: at))"
+        case .lasts: extra += "  ok until reset"
+        case .noReset, .tooEarly, .noHoursAtFull, .nothingYet: break
+        }
         let name = w.key.padding(toLength: max(w.key.count, 18), withPad: " ", startingAt: 0)
         if let sp = w.spend { extra += "  \(sp.used.formatted) of \(sp.limit.formatted)" }
         if let sev = s.severity[w.key] { extra += "  [\(sev)]" }

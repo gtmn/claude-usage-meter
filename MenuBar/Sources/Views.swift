@@ -834,7 +834,7 @@ struct WindowRow: View {
     let window: UsageWindow
     var budgetOnly = false
     let now: Date
-    /// When saved numbers were fetched: the outlook projects from then (see `UsageWindow.outlook`).
+    /// When saved numbers were fetched: the outlook projects from then (see `UsageWindow.forecast`).
     var asOf: Date? = nil
     /// The row above resets at the same time: "the week" (see `UsageWindow.popupLine`).
     var sameResetAs: String? = nil
@@ -851,12 +851,14 @@ struct WindowRow: View {
         return above.key == "seven_day" ? "the week" : above.key == "five_hour" ? "the session" : nil
     }
 
-    private var runsOut: Bool { window.projectedLimitAt(now: min(asOf ?? now, now)) != nil }
+    private var forecast: Forecast { window.forecast(now: now, asOf: asOf) }
+    /// Used up or running out before the reset: the line under the bar is orange.
+    private var warns: Bool { forecast.state == .full || forecast.runsOutAt != nil }
 
-    /// The same colour as the menu bar (`UsageWindow.colour`): green, yellow from a projection of
+    /// The same colour as the menu bar (`Forecast.colour`): green, yellow from a projection of
     /// 80%, orange from 90%, red once reached, grey while it's too early to project.
     private var tint: Color {
-        let colour = window.colour(now: now, asOf: asOf)
+        let colour = forecast.colour
         return colour == .plain ? Color.secondary : Color(nsColor: MenuBarImage.color(colour))
     }
 
@@ -940,7 +942,7 @@ struct WindowRow: View {
     /// reset is assumed in its hover.
     @ViewBuilder private func outlookLine(_ line: String, time: String?) -> some View {
         if !line.isEmpty || time != nil {
-            (Text(line).foregroundStyle(runsOut ? Color.orange : Color.secondary)
+            (Text(line).foregroundStyle(warns ? Color.orange : Color.secondary)
              + Text(time.map { line.isEmpty ? $0 : " · " + $0 } ?? "").foregroundStyle(Color.secondary))
                 .font(.system(size: 11))
                 .fixedSize(horizontal: false, vertical: true)
@@ -958,7 +960,7 @@ struct WindowRow: View {
 
     /// What extra usage's projection rests on (`ExtraForecast`).
     private var forecastHelp: String {
-        guard let f = window.forecast, let spend = window.spend else { return "" }
+        guard let f = window.extraForecast, let spend = window.spend else { return "" }
         guard let perHour = f.perHour else {
             return "Extra usage is only spent while the 5h session or the week is at 100%. None was spent at 100% "
                 + "in the last 4 weeks yet, so there's nothing to project from."

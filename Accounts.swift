@@ -439,7 +439,7 @@ private extension UsageSnapshot {
         var ahead: [(Date, Date)] = []
         for key in ["five_hour", "seven_day"] {
             guard let w = window(key), let r = w.resetsAt, now < r else { continue }
-            if let hit = w.projectedLimitAt(now: now) { ahead.append((max(hit, now), min(r, reset))) }
+            if let hit = w.isFull ? now : w.forecast(now: now).runsOutAt { ahead.append((max(hit, now), min(r, reset))) }
         }
         ahead = ahead.filter { $0.0 < $0.1 }.sorted { $0.0 < $1.0 }
         var merged: [(Date, Date)] = []
@@ -465,7 +465,7 @@ private extension UsageSnapshot {
             }
         }
         var ws = windows
-        ws[i].forecast = f
+        ws[i].extraForecast = f
         return with(windows: ws)
     }
 }
