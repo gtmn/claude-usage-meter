@@ -11,7 +11,7 @@ on Enterprise/Team seats. No browser cookie to paste: it reuses the login that
 > Claude Code keeps in your Keychain and calls an undocumented endpoint that may change or stop
 > working at any time. Read the code before you trust it with your account.
 
-<img src="docs/screenshots/hero.png" width="412" alt="The popup opened under the menu bar item: the item shows 5h 20% →35% and 7d 60% →105%; the popup has Session 5 h at 20%, on track for about 35%, Week all models at 60% in yellow, runs out Friday morning, a line graph of the week with a dashed projection to 100%, and the Menu bar item settings below, with Projection set to Beside">
+<img src="docs/screenshots/hero.png" width="412" alt="The popup opened under the menu bar item: the item shows 5h 20% →35% and 7d 60% →105%; the popup has Session 5 h at 20%, on track for about 35%, Week all models at 60% in orange, runs out 8 h before the weekly reset, a line graph of the week with a dashed projection to 100%, and the settings below: Usage in menu bar with Customise…, and Bars and graphs in popup with Lines 5h and 7d and Time used under each bar">
 
 *Sample numbers and a made-up history, rendered by the app itself.*
 
@@ -35,7 +35,7 @@ Everything in detail, including all settings: the [guide](docs/GUIDE.md).
 
 | Pro / Max | Enterprise / Team |
 |---|---|
-| <img src="docs/screenshots/popup-pro-max.png" width="356" alt="Popup: Session 5 h at 20%; Week all models at 60% in yellow, runs out 8 h before the weekly reset; below, a line graph of both this week with a dashed projection of the week to 100%"> | <img src="docs/screenshots/popup-enterprise.png" width="356" alt="Popup: Monthly budget at 21%, $412.80 used of $2,000.00, $1,587.20 left, lasts until the reset, on track for about $510; below, a line graph of money spent this month with a dashed projection, the unrecorded part drawn in grey as estimated"> |
+| <img src="docs/screenshots/popup-pro-max.png" width="356" alt="Popup: Session 5 h at 20%; Week all models at 60% in orange, runs out 8 h before the weekly reset; below, a line graph of both this week with a dashed projection of the week to 100%"> | <img src="docs/screenshots/popup-enterprise.png" width="356" alt="Popup: Monthly budget at 21%, $413 used of $2,000, $1,587 left, on track to stay well below the budget at the reset; below, a line graph of money spent this month with a dashed projection, the unrecorded part drawn in grey as estimated"> |
 | <img src="docs/screenshots/popup-pro-max-extra.png" width="356" alt="Popup: Session and Week rows, then Extra usage at 25%, $12.40 used of $50.00, with its projection to the reset and a Manage on web… link; the 5h/7d graph, and below it a graph of extra usage this month with a dashed projection"> | <img src="docs/screenshots/popup-enterprise-daily.png" width="356" alt="The same popup with the graph switched to Per day: a bar per local day, the unrecorded days' bars grey as estimated"> |
 | <img src="docs/screenshots/popup-pro-max-fable.png" width="356" alt="Popup: Session, Week all models and Week Fable at 35%; the week graph with a third, ochre line for Fable ending at Fable 35%"> | |
 
