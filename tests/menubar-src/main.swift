@@ -186,5 +186,31 @@ let fetched = monthEnd.addingTimeInterval(-16 * 86400), twoDaysOn = fetched.addi
 check("at risk, saved numbers: shown at the pace up to their fetch time", MenuBarImage.ExtraShow.risk.shows(halfway, now: twoDaysOn, asOf: fetched))
 check("at risk, the same numbers as current: on track, so hidden", !MenuBarImage.ExtraShow.risk.shows(halfway, now: twoDaysOn))
 
+// A full limit has no projection, so its time to the reset takes that column: beside the number, with no gap.
+/// The session and the week as drawn (label, number, projection, ahead), each at its % and hours to its reset.
+func limitCells(session: (Double, Double), week: (Double, Double), projection: MenuBarImage.Projection = .on, percent: Bool = true,
+                ahead: Bool = true, aheadAs: MenuBarImage.AheadAs = .left) -> [[String]] {
+    let o = MenuBarImage.Options(labels: false, percent: percent, ahead: ahead, aheadAs: aheadAs, projection: projection)
+    return [("five_hour", session), ("seven_day", week)].map { key, at in
+        let w = UsageWindow(key: key, percent: at.0, resetsAt: noon.addingTimeInterval(at.1 * 3600))
+        return MenuBarImage.cells(MenuBarImage.Row(w, label: key, now: noon), o, label: false)
+    }
+}
+let resetIn3h5m = 3 + 5.0 / 60
+let sessionFull = limitCells(session: (100, resetIn3h5m), week: (67, 8))
+check("session full: ↻ and the time to its reset in the projection's column", sessionFull[0] == ["", "100%", "↻3h 5m", ""])
+check("…over the week's projection", sessionFull[1] == ["", "67%", "→70%", ""])
+check("When ahead early: the same", limitCells(session: (100, resetIn3h5m), week: (67, 8), aheadAs: .early)[0] == ["", "100%", "↻3h 5m", ""])
+check("week full: in days", limitCells(session: (40, 1), week: (100, 48))[1] == ["", "100%", "↻2d", ""])
+check("both full: both in that column",
+      limitCells(session: (100, resetIn3h5m), week: (100, 48)).map { $0[2] } == ["↻3h 5m", "↻2d"])
+check("Projection off: no column to fill, so in words", limitCells(session: (100, resetIn3h5m), week: (67, 8), projection: .off)[0] == ["", "100%", "", "3h 5m to reset"])
+check("Number off: in words too", limitCells(session: (100, resetIn3h5m), week: (67, 8), percent: false)[0] == ["", "100%", "", "3h 5m to reset"])
+check("When ahead off or +N: no time to the reset",
+      limitCells(session: (100, resetIn3h5m), week: (67, 8), ahead: false)[0] == ["", "100%", "", ""]
+      && !limitCells(session: (100, resetIn3h5m), week: (67, 8), aheadAs: .points)[0].contains { $0.contains("3h") })
+check("a time to the reset left-aligns its column, so → sits under ↻", MenuBarImage.leftAligned(sessionFull) == [true, false, true, false])
+check("projections alone stay right-aligned", MenuBarImage.leftAligned([["", "8%", "→35%", ""], ["", "60%", "→140%", ""]]) == [true, false, false, false])
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

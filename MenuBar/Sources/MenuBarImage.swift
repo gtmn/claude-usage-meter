@@ -19,7 +19,8 @@ import AppKit
 /// would be if spread evenly over the window), and, once well ahead, the points ahead ("+24"),
 /// the time left until it runs out at that pace ("1.5d left"), or how long before the reset
 /// that is ("3d early"). The projection at the reset ("→35%", "→140%") follows the number (under
-/// it, beside a single bar or ring), or with Number off stands in its place. Text sits in aligned columns (see Columns).
+/// it, beside a single bar or ring), or with Number off stands in its place. At 100% the time to the
+/// reset takes the projection's column ("↻3h 5m"). Text sits in aligned columns (see Columns).
 ///
 /// It can't be a template image, because those are single-colour. Instead it uses a
 /// drawing handler with dynamic colours, which AppKit re-runs for the menu bar's
@@ -40,7 +41,8 @@ enum MenuBarImage {
         var runsOutIn: TimeInterval? = nil
         /// How long before the reset it runs out at that pace (same condition).
         var runsOutEarly: TimeInterval? = nil
-        /// How long until it resets, once it's at 100% (then "left" and "early" say this instead).
+        /// How long until it resets, once it's at 100% (then "left" and "early" say this instead:
+        /// "3h 5m to reset", or "↻3h 5m" in the projection's column).
         var resetsInWhenFull: TimeInterval? = nil
         /// The budget's amount used, in whole units ("$306"), shown instead of the % when chosen.
         var amount: String? = nil
@@ -495,7 +497,7 @@ enum MenuBarImage {
     }
 
     static func cells(_ row: Row, _ o: Options, label: Bool) -> [String] {
-        var ahead = ""
+        var ahead = "", reset = ""
         let minutes = (row.duration ?? 0) <= 5 * 3600     // minutes only for the 5 h session
         if row.out {
             // Used up: "out" says it all; nothing is ahead of anything any more.
@@ -504,7 +506,10 @@ enum MenuBarImage {
         } else if o.ahead, o.aheadAs != .points, let wait = row.resetsInWhenFull {
             // At 100% there's no time left to count down: how long until it resets instead. The
             // reset time is known, so the session gets hours and minutes ("1h 10m"), not a rounded hour.
-            ahead = (minutes ? hoursMinutes(wait) : span(wait)) + " to reset"
+            let time = minutes ? hoursMinutes(wait) : span(wait)
+            // A full limit has no projection: beside the number, its column would stay empty while the
+            // other limit's holds it open, so the time goes there ("↻3h 5m" over "→70%").
+            if o.projection == .on, o.percent { reset = resetMark + time } else { ahead = time + " to reset" }
         } else if o.ahead, let lead = row.lead, PaceLead.wellAhead <= lead {
             switch o.aheadAs {
             case .points: ahead = "+\(lead)"    // percentage points ahead; no unit, to keep it short
@@ -524,7 +529,7 @@ enum MenuBarImage {
         // Number off: the projection in the number's own column, and the plain number until there
         // is one, so rows line up and the item never goes without text early in a window.
         if o.projection == .on, !o.percent { return [labelCell, projected.isEmpty ? number : projected, "", ahead] }
-        return [labelCell, o.percent ? number : "", projected, ahead]
+        return [labelCell, o.percent ? number : "", reset.isEmpty ? projected : reset, ahead]
     }
 
     /// Without labels, "used" and "left" go too: the amounts alone ("$12 used" → "$12").
@@ -542,6 +547,15 @@ enum MenuBarImage {
         rows.count == 2 && rows[1].first == "" && !rows[1][1].hasPrefix(overLine) && rows.allSatisfy { r in
             r.count > 1 && (r[1].contains("$") || r[1].hasSuffix(" used") || r[1].hasSuffix(" left") || r[1].hasSuffix(" limit"))
         }
+    }
+
+    /// Marks the time until a full limit resets, in the projection's column.
+    static let resetMark = "↻"
+
+    /// Which columns are left-aligned: the labels, two stacked amounts, and the projections while one
+    /// is a time to the reset, so "→" sits under "↻" right after the numbers.
+    static func leftAligned(_ rows: [[String]]) -> [Bool] {
+        [true, stackedMoney(rows), rows.contains { $0[2].hasPrefix(resetMark) }, false]
     }
 
     /// Marks a cell drawn with a hairline above it: the limit under the amount, a real fraction.
@@ -645,7 +659,7 @@ enum MenuBarImage {
         let labelWidth = ceil(labelled.map { ($0.label as NSString).size(withAttributes: measure).width }.max() ?? 0)
         let barX = labelled.isEmpty ? 0 : labelWidth + 3
         let textRows = lines(rows.map { cells($0, o, label: false) }, o)
-        let columns = Columns(textRows, leftAligned: [true, Self.stackedMoney(textRows), false, false], fonts: Columns.fonts(size: font.pointSize))
+        let columns = Columns(textRows, leftAligned: Self.leftAligned(textRows), fonts: Columns.fonts(size: font.pointSize))
         let textX = barX + barWidth + 3
         let size = NSSize(width: columns.width > 0 ? textX + columns.width : barX + barWidth, height: height)
         let firstRowBottom = (height + rowHeight * CGFloat(rows.count)) / 2 - rowHeight
@@ -770,7 +784,7 @@ enum MenuBarImage {
         if showsGauge, noValues { textRows = textRows.map { _ in ["", "", "", ""] } }
         let small = textRows.count > 1
         let fonts = Columns.fonts(size: small ? 9 : 11, weight: compactWeight(stacked: small))
-        let columns = Columns(textRows, leftAligned: [true, Self.stackedMoney(textRows), false, false], fonts: fonts)
+        let columns = Columns(textRows, leftAligned: Self.leftAligned(textRows), fonts: fonts)
         let dot: CGFloat = small ? 4 : 5
         // Alone (no text beside it) at the single-line size: the full menu bar height looked too big.
         let glyphSize: CGFloat = columns.width == 0 ? 14 : small ? 15 : 14
@@ -852,7 +866,7 @@ enum MenuBarImage {
         let small = textRows.count > 1
         let fonts = Columns.fonts(size: small ? 9 : 11, weight: compactWeight(stacked: small))
         let numberFont = fonts[1]
-        let columns = Columns(textRows, leftAligned: [true, Self.stackedMoney(textRows), false, false], fonts: fonts)
+        let columns = Columns(textRows, leftAligned: Self.leftAligned(textRows), fonts: fonts)
         let diameter: CGFloat = stacked ? 17 : 15, line: CGFloat = stacked ? 2.3 : 2.7
         let ringGap: CGFloat = 1
         let textGap: CGFloat = columns.width > 0 ? 3 : 0

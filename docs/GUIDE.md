@@ -229,7 +229,9 @@ and the pace tick as they are. The switches:
 - **Projection**: off or on: where each limit is heading at its reset (`→35%`, `→140%` when it runs
   out first), after the number, or on a second line beside a single bar or ring. With **Number** off
   it takes the number's place, and the number shows until there's a projection (early in a window, or at 100%).
-- **When ahead**: off, or how far ahead once a limit is 15+ points ahead of pace.
+- **When ahead**: off, or how far ahead once a limit is 15+ points ahead of pace. At 100%, time left and
+  early show how long until the limit resets instead: `3h 5m to reset`, or `↻3h 5m` in the projection's
+  place with **Number** and **Projection** both on.
 - **Labels** and **Pace tick** (only for Bars and Circle, which have a bar or ring to put it on). On a $ budget there's no Labels setting and no `$` label: one bar
   needs no label, and the amount (`$306`) has its own `$`.
 

@@ -80,6 +80,13 @@ options that were ruled out, so they aren't tried again.
 
 ## Menu bar
 
+- **At 100% the time to the reset takes the projection's column** (2026-12-24). A full limit has no projection,
+  but the other limit's (`→70%`) kept the column open, so `100%` and `3h 5m to reset` stood apart with a hole
+  between them. Now `100% ↻3h 5m` over `67% →70%`: → is where a limit is heading, ↻ when it starts over. The
+  column is left-aligned while a ↻ is in it, so both marks follow the numbers. 63 pt narrower with both limits
+  shown. Ruled out: the words in that column (the hole comes back once the week runs out too, as its
+  `1.5d left` moves right), a clock time (`↻14:30`; every other time in the item is a duration) and the time
+  instead of `100%`. With Projection or Number off there's no hole, so the words stay.
 - **Extra usage in the menu bar: When used by default, Used or Left** (2026-12-02). Extra usage stays at
   $0 until a session or weekly limit runs out, so an item that always shows mostly says `$ 0%`. Off ·
   When used · Always: When used shows it from the first cent this month to the monthly reset, not only
