@@ -1158,7 +1158,7 @@ struct ModeSwitch: View {
     }
 }
 
-/// A line's name in the legend, which hides or shows the line with a click. Off: dimmed, its stroke
+/// A line's name in the legend, which hides or shows the line with a click (the long view: switches to it). Off: dimmed, its stroke
 /// grey and broken, so it isn't told by colour alone.
 private struct LegendSwitch: View {
     let name: String
@@ -1166,14 +1166,13 @@ private struct LegendSwitch: View {
     /// More about the line, on hover.
     let detail: String?
     let on: Bool
+    /// What a click does, on hover.
+    let action: String
     /// Nil for the last line showing, which stays.
     let click: (() -> Void)?
     @ViewState private var hovered = false
 
-    private var help: String {
-        let action: String? = click == nil ? nil : on ? "Hide line" : "Show line"
-        return [detail, action].compactMap { $0 }.joined(separator: "\n")
-    }
+    private var help: String { [detail, click == nil ? nil : action].compactMap { $0 }.joined(separator: "\n") }
 
     var body: some View {
         Button { click?() } label: {
@@ -1972,6 +1971,8 @@ struct LimitsHistoryChart: View, Equatable {
     /// Settings → Bars and graphs → Lines: the lines switched off, with their projections, hits and hover.
     /// The week still runs from the 7 d reset without its line.
     @AppStorage(MenuBarImage.GraphLine.key) private var hiddenLines = ""
+    /// The weekly line the long view draws, chosen in its legend.
+    @AppStorage(MenuBarImage.GraphLine.longKey) private var longLine = ""
     private func draws(_ line: MenuBarImage.GraphLine) -> Bool { !MenuBarImage.GraphLine.hidden(saved: hiddenLines).contains(line) }
     private func shownModels(start: Date = .distantPast, end: Date = .distantFuture) -> [String] {
         draws(.model) ? namedModels(start: start, end: end) : []
@@ -2030,14 +2031,19 @@ struct LimitsHistoryChart: View, Equatable {
 
     /// The week the ranges follow: the 7 d one, else a model's own (Fable): "This week" reset to reset.
     private var clock: UsageWindow? { week ?? modelWeek }
-    /// The limit the long view draws: the 7 d week, else a model's own; nil with both lines off.
+    /// The weekly limits the long view can draw, one at a time and whether or not the other views hide
+    /// their lines: the 7 d week and a model's own (by its setting; always when it's the only one).
+    private var longLines: [MenuBarImage.GraphLine] {
+        guard week != nil else { return modelWeek != nil ? [.model] : [] }
+        return modelWeek != nil && !namedModels(start: .distantPast, end: .distantFuture).isEmpty ? [.week, .model] : [.week]
+    }
+    /// The one it draws.
     private var longWeek: UsageWindow? {
-        if let week, draws(.week) { return week }
-        return draws(.model) && (week == nil || !shownModels().isEmpty) ? modelWeek : nil
+        MenuBarImage.GraphLine.long(saved: longLine, offered: longLines).flatMap { $0 == .week ? week : modelWeek }
     }
     private var weekReset: Date? { clock?.resetsAt.flatMap { $0.isAtOrAfter(now) ? $0 : nil } }
-    /// Month always; the long view only with a line to draw.
-    var rangeOptions: [(String, String)] { ChartRange.limits(weekReset: weekReset != nil && longWeek != nil) }
+    /// Month always; the long view with a weekly limit, also while its line is hidden in the others.
+    var rangeOptions: [(String, String)] { ChartRange.limits(weekReset: weekReset != nil) }
     var rangeKey: String { ChartRange.limitsKey }
     private var mode: String {
         ChartRange.chosen(savedScale, rangeOptions, key: rangeKey, previewScale: previewScale, previewMode: previewMode)
@@ -2240,7 +2246,7 @@ struct LimitsHistoryChart: View, Equatable {
         let name = brief ? l.brief ?? l.name : l.name
         if !l.faint, !frozen, let line = MenuBarImage.GraphLine.of(l.key) {
             let saved = MenuBarImage.GraphLine.clicked(hiddenLines, line, among: among.compactMap { .of($0.key) })
-            LegendSwitch(name: name, color: l.color, detail: l.detail, on: draws(line),
+            LegendSwitch(name: name, color: l.color, detail: l.detail, on: draws(line), action: draws(line) ? "Hide line" : "Show line",
                          click: saved.map { s in { hiddenLines = s } })
         } else {
             HStack(spacing: 4) {
@@ -2389,7 +2395,7 @@ struct LimitsHistoryChart: View, Equatable {
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor, brief: "Week"),
             Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor, brief: "Session"),
         ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
-            let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
+            let model = Self.modelName(key)
             return Line(key: key, name: "\(model) (7 d)", short: model, color: color, brief: model)
         } + extraLine + others.flatMap { o -> [Line] in
             // A budget account: its budget, in the extra usage's neutral ink (both money), named as a budget.
@@ -2434,6 +2440,7 @@ struct LimitsHistoryChart: View, Equatable {
     @ViewBuilder
     private func overview(back: Int) -> some View {
         let periods = framePeriods
+        longLegend
         if periods.isEmpty {
             EmptyHistory()
         } else {
@@ -2454,6 +2461,27 @@ struct LimitsHistoryChart: View, Equatable {
                            others: lines, name: name ?? "This account", color: w.key != "seven_day" ? ChartInk.series3(scheme) : nil)
             }
         }
+    }
+
+    /// The long view's legend, with more than one line to choose from: a click switches to that one.
+    @ViewBuilder private var longLegend: some View {
+        let offered = longLines, drawn = MenuBarImage.GraphLine.long(saved: longLine, offered: offered)
+        if offered.count > 1 {
+            HStack(spacing: 10) {
+                ForEach(offered, id: \.self) { line in
+                    LegendSwitch(name: line == .week ? "Week (7 d)" : "\(Self.modelName(modelWeek?.key ?? "")) (7 d)",
+                                 color: line == .week ? ChartInk.series1(scheme) : ChartInk.series3(scheme), detail: nil,
+                                 on: line == drawn, action: "Show this line instead",
+                                 click: line == drawn ? nil : { longLine = line.rawValue; stepBack = 0 })
+                }
+            }
+            .fixedSize()
+        }
+    }
+
+    /// "seven_day_fable": "Fable".
+    private static func modelName(_ key: String) -> String {
+        key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
     }
 
     /// A line's end label: "5h 20%"; extra usage in % ("Extra 3%", "Left 97%") or money ("Extra $60").

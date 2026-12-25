@@ -304,6 +304,12 @@ enum MenuBarImage {
             if off.contains(line) { return saved(old, line, on: true) }
             return among.contains { $0 != line && !off.contains($0) } ? saved(old, line, on: false) : nil
         }
+        /// The long view draws one weekly line, whichever of those offered was chosen there; the switches
+        /// above are the other views'.
+        static let longKey = "chartLongLine"
+        static func long(saved: String, offered: [GraphLine]) -> GraphLine? {
+            offered.first { $0.rawValue == saved } ?? offered.first
+        }
     }
 
     /// Extra usage in the menu bar: Off, When at risk (projected to run out before the monthly

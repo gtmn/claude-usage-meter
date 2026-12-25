@@ -301,6 +301,11 @@ options that were ruled out, so they aren't tried again.
   where the limit was changed. The hover's money is the recorded amount, with what was left only while the limit was
   today's. Other accounts' budgets there work the same way. Ruled out: capping today's calculation at 100%, which would
   show a limit as used up on days it wasn't.
+- **The long view is always offered, and its legend switches lines** (2026-12-25). It went away with the Week line
+  hidden (and Fable's unused or hidden too), though it draws one weekly line only, so there's nothing to hide in it.
+  Now it's there with any weekly limit, and a click on Week or Fable in its legend draws that one instead, saved on
+  its own (`chartLongLine`): the other views' lines stay as they are. No legend with one line to draw (no Fable, or
+  Fable off).
 - **The charts draw less, and only when they changed** (2026-12-24). The popup opened slowly, most of all with the
   chart on Month and other work on the Mac. Counted in CPU instructions, which the Mac's load doesn't change (24 days
   of history): opening with Month 563 → 317 million, any change in the model while it's open 404 → 50. The popup without

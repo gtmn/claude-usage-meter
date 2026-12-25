@@ -251,5 +251,12 @@ check("legend click: a line on but not in this legend doesn't count", Line.click
       && Line.clicked("five_hour", .week, among: [.week, .session, .model]) == "five_hour,seven_day")
 check("legend click: any line comes back when all are off", Line.clicked("five_hour,seven_day", .week, among: [.week, .session]) == "five_hour")
 
+// The long view draws one weekly line, chosen on its own.
+check("long view: the week unless chosen otherwise", Line.long(saved: "", offered: [.week, .model]) == .week)
+check("long view: the chosen one", Line.long(saved: "model", offered: [.week, .model]) == .model)
+check("long view: a choice no longer offered falls back", Line.long(saved: "model", offered: [.week]) == .week)
+check("long view: only Fable's week", Line.long(saved: "seven_day", offered: [.model]) == .model)
+check("long view: no weekly limit, no line", Line.long(saved: "", offered: []) == nil)
+
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

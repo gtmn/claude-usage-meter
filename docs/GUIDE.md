@@ -57,8 +57,9 @@ the settings, how the app gets its data, installing, and the command-line reader
   usage** (shared with its menu bar item):
   - **Extra usage: In limits** (Together) makes it a neutral line (light grey in dark mode, dark grey in light) in the
     5h/7d chart, in % of its monthly limit, so work that goes on while the session or the week is
-    flat at 100% shows as money being spent. Day and Week only; the long view leaves it out. The line starts
-    where the spending did; with none in the day or week shown, it's left out (its row above says $0). **Own chart** (Separate, the default) keeps its own graph; a day
+    flat at 100% shows as money being spent. The long view leaves it out. The line starts
+    where the spending did; with none in the day or week shown, it's left out (its row above says $0). After a change of the limit, earlier days keep
+    their % of the limit they had. **Own chart** (Separate, the default) keeps its own graph; a day
     or month with none says "Extra usage: none this month ($50 limit)" instead of a flat line at $0.
   - **Counts: Left** counts it down from the limit instead of up from $0
     (labels "$38 left · $12 used", the projection "≈ $0 left"); **Used** is the default. Day and
@@ -278,10 +279,10 @@ projection`). Further:
   a 7 d week (a session and Fable): the chart's week still runs from Fable's reset to its next.
 - **Lines** (5h, 7d, Fable, Extra: those your plan has; all on by default): which lines the graphs draw, each
   with its projection, legend entry and hover. The bars above the graphs stay. Extra off also hides its own
-  chart, and with every line off there's no graph. Without 7d, **Long view** pages through Fable's weeks, or
-  isn't offered without Fable either. Quicker: **click a name in the legend** above the limits graph to hide its line,
+  chart, and with every line off there's no graph. **Long view** doesn't follow them for its weekly line: it
+  draws one, Week or Fable, and a click in its legend switches between them (remembered). Quicker: **click a name in the legend** above the limits graph to hide its line,
   and again to show it. A hidden line's name stays there, dimmed; the last line showing can't be hidden that way.
-  Extra usage in a chart of its own, and the long view, have no such legend: use the checkboxes.
+  Extra usage in a chart of its own has no such legend: use the checkboxes.
 - **Time used under each bar** (on by default): how much of each limit's window has gone by (`· 62% of time`).
 
 With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'

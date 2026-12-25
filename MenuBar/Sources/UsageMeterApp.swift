@@ -10,7 +10,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day|month] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [hidelines=five_hour,seven_day,model,extra_usage] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day|month] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [hidelines=five_hour,seven_day,model,extra_usage] [longline=model] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -151,6 +151,7 @@ enum PreviewRenderer {
             WindowRow.timeUsedKey: !a.contains("notimeused"),   // on by default, as in the app
             MenuBarImage.ModelWeekShow.key: previewArg("fableshow=", a) ?? "used",
             MenuBarImage.GraphLine.key: previewArg("hidelines=", a) ?? "",
+            MenuBarImage.GraphLine.longKey: previewArg("longline=", a) ?? "",
             UsagePanel.closedSectionsKey: previewArg("closed=", a) ?? "",
             MenuBarSettings.customiseKey: previewArg("customise=", a) ?? "",
             MenuBarImage.ExtraValue.projectionKey: a.contains("extraprojon"),
