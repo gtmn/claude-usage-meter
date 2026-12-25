@@ -586,5 +586,15 @@ check("…a line that keeps changing stays whole", ChartPoint.corners(flatLine([
 check("…each run keeps its ends", ChartPoint.corners(flatLine([4, 4, 4, 6, 6, 6], gapAfter: 2)).map(\.run) == [0, 0, 1, 1])
 check("…one or no point", ChartPoint.corners(flatLine([3])).count == 1 && ChartPoint.corners([]).isEmpty)
 
+// Extra usage in the limits chart: its % of the limit it had then, however the limit changed since.
+func spent(_ minor: Int64?, _ percent: Double) -> HistoryPoint { HistoryPoint(t: lineStart, key: "extra_usage", percent: percent, usedMinor: minor) }
+check("$14.35 of $20 stays 71.75%, whatever the limit is now", spent(1435, 71.75).share == 71.75)
+check("…never over 100% or under 0%", spent(2600, 1300).share == 100 && spent(0, -1).share == 0)
+check("what was left: under the limit it had", spent(1435, 71.75).left(of: 2000) == 565)
+check("…not known once the limit is another one", spent(1435, 71.75).left(of: 200) == nil && spent(1435, 71.75).left(of: 5000) == nil)
+check("…nothing once used up, also over the limit", spent(2600, 100).left(of: 200) == 0)
+check("…with a % the server rounded up", spent(1240, 25).left(of: 5000) == 3760)
+check("…not known without an amount or a limit", spent(nil, 50).left(of: 2000) == nil && spent(5, 50).left(of: 0) == nil)
+
 print(failures == 0 ? "history: all passed" : "history: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

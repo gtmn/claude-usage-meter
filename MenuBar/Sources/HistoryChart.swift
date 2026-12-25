@@ -2275,7 +2275,7 @@ struct LimitsHistoryChart: View, Equatable {
             PointMark(x: .value("Time", last.t), y: .value("Used", last.value))
                 .foregroundStyle(l.color).symbolSize(24)
                 .annotation(position: .trailing, spacing: 3) {
-                    Text(endText(l, last.value) + suffix)
+                    Text(endText(l, last) + suffix)
                         .font(.system(size: 9, weight: .semibold)).foregroundStyle(.primary)
                         .offset(y: nudge)
                 }
@@ -2328,10 +2328,13 @@ struct LimitsHistoryChart: View, Equatable {
         let rowsAndInk: [(String, Color?)] = series.flatMap { l, pts -> [(String, Color?)] in
             guard let p = nearest(pts, to: h) else { return [] }
             if let b = l.budget {
-                let amount = currency(p.value / 100 * b.limit.amount, b.limit.currency, decimals: b.limit.exponent)
-                return [("\(l.short) \(Int(p.value.rounded()))% (\(amount) of \(currency(b.limit.amount, b.limit.currency)))", l.color)]
+                let percent = "\(l.short) \(Int(p.value.rounded()))%"
+                guard let then = recorded(l, at: p.t), let used = then.usedMinor else { return [(percent, l.color)] }
+                // "of $2,000" only where that was its budget then.
+                let of = then.left(of: b.limit.minor) == nil ? "" : " of \(currency(b.limit.amount, b.limit.currency))"
+                return [("\(percent) (\(money(used, b.limit, decimals: b.limit.exponent))\(of))", l.color)]
             }
-            return l.key == "extra_usage" ? [(endText(l, p.value), l.color), (extraAmount(p.value), nil)]
+            return l.key == "extra_usage" ? [(endText(l, p), l.color)] + (extraAmount(l, at: p.t).map { [($0, nil)] } ?? [])
                                           : [("\(l.short) \(Int(p.value.rounded()))%", l.color)]
         }
         let rows = rowsAndInk.map(\.0)
@@ -2407,18 +2410,18 @@ struct LimitsHistoryChart: View, Equatable {
             // A past period ends before its reset: the next one's first point isn't part of it.
             let raw = (l.source ?? history).series(l.dataKey ?? l.key, from: start, to: end)
                 .filter { $0.estimated != true && ($0.t < end || end == now) }
-            // Extra usage from the money where recorded (its % is rounded up), counted down for Left.
+            // Extra usage in % of the limit it had then (`HistoryPoint.share`), counted down for Left.
             // Only where some was used: none in the range leaves the line out (the legend says so),
             // and it starts at the last 0% before the spending, not flat along the bottom for days.
-            if l.key == "extra_usage", let limit = extra?.spend?.limit, limit.minor > 0 {
-                let used = raw.map { p in (t: p.t, value: p.usedMinor.map { Double($0) / Double(limit.minor) * 100 } ?? p.percent) }
+            if l.key == "extra_usage" {
+                let used = raw.map { (t: $0.t, value: $0.share) }
                 guard let first = used.firstIndex(where: { $0.value > 0 }) else { return (l, []) }
                 let shown = used[max(first - 1, 0)...].map { (t: $0.t, value: left ? max(100 - $0.value, 0) : $0.value) }
                 return (l, hourly ? ChartPoint.hourly(Array(shown)) : ChartPoint.runs(shown.map { ($0.t, $0.value) }))
             }
-            // A budget from the money where recorded, as % of that budget.
-            if let b = l.budget, b.limit.minor > 0 {
-                let pts = raw.map { p in (t: p.t, value: p.usedMinor.map { Double($0) / Double(b.limit.minor) * 100 } ?? p.percent) }
+            // A budget the same way.
+            if l.budget != nil {
+                let pts = raw.map { (t: $0.t, value: $0.share) }
                 return (l, hourly ? ChartPoint.hourly(pts) : ChartPoint.runs(pts.map { ($0.t, $0.value) }))
             }
             let pts = raw.map { (t: $0.t, value: $0.percent) }
@@ -2454,19 +2457,31 @@ struct LimitsHistoryChart: View, Equatable {
     }
 
     /// A line's end label: "5h 20%"; extra usage in % ("Extra 3%", "Left 97%") or money ("Extra $60").
-    private func endText(_ l: Line, _ value: Double) -> String {
-        guard l.key == "extra_usage", !extraView.percent, let limit = extra?.spend?.limit else {
-            return "\(l.short) \(Int(value.rounded()))%"
+    private func endText(_ l: Line, _ p: ChartPoint) -> String {
+        guard l.key == "extra_usage", !extraView.percent, let limit = extra?.spend?.limit, let then = recorded(l, at: p.t),
+              let amount = extraView.left ? then.left(of: limit.minor) : then.usedMinor else {
+            return "\(l.short) \(Int(p.value.rounded()))%"
         }
-        return "\(l.short) \(currency(value / 100 * limit.amount, limit.currency))"
+        return "\(l.short) \(money(amount, limit))"
     }
 
-    /// Extra usage's money at a drawn value, for the hover: "used $60 · $1,940 left".
-    private func extraAmount(_ value: Double) -> String {
-        guard let limit = extra?.spend?.limit else { return "" }
-        let used = (extraView.left ? 100 - value : value) / 100 * limit.amount
-        return "used \(currency(used, limit.currency, decimals: limit.exponent)) · "
-            + "\(currency(max(limit.amount - used, 0), limit.currency, decimals: limit.exponent)) left"
+    /// Extra usage's money at a time, for the hover: "used $60 · $1,940 left", or only what was used
+    /// when it had another limit then.
+    private func extraAmount(_ l: Line, at t: Date) -> String? {
+        guard let limit = extra?.spend?.limit, let then = recorded(l, at: t), let used = then.usedMinor else { return nil }
+        return "used " + money(used, limit, decimals: limit.exponent)
+            + (then.left(of: limit.minor).map { " · \(money($0, limit, decimals: limit.exponent)) left" } ?? "")
+    }
+
+    /// The recorded point a drawn one stands for: the amounts come from it, as the line is only in %.
+    private func recorded(_ l: Line, at t: Date) -> HistoryPoint? {
+        let key = l.dataKey ?? l.key
+        return (l.source ?? history).points.last { $0.key == key && $0.estimated != true && $0.t.isAtOrBefore(t) }
+    }
+
+    /// A recorded amount in its limit's currency.
+    private func money(_ minor: Int64, _ limit: Money, decimals: Int = 0) -> String {
+        currency(Double(minor) / pow(10, Double(limit.exponent)), limit.currency, decimals: decimals)
     }
 
     /// An account's name, short enough for a line's end label: its first word, at most 8 letters.

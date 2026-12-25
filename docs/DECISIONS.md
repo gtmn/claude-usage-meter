@@ -295,6 +295,12 @@ options that were ruled out, so they aren't tried again.
   last line showing can't be clicked away (the graph would go, and the legend with it); the checkboxes still can. Not
   for accounts that aren't signed in: their lines follow. Ruled out: a "Lines" menu beside the ranges (two clicks, in
   a full row) and a right-click on the graph (hard to find).
+- **Extra usage in the limits chart is the % of the limit it had then** (2026-12-25). It was the recorded money over
+  today's limit, as `utilization` is rounded up. After the limit went from $25 to $2, $21 was drawn at 1,059%: far
+  above the popup, so in Day and Week the line seemed to be missing. The recorded % never passes 100; the line steps
+  where the limit was changed. The hover's money is the recorded amount, with what was left only while the limit was
+  today's. Other accounts' budgets there work the same way. Ruled out: capping today's calculation at 100%, which would
+  show a limit as used up on days it wasn't.
 - **The charts draw less, and only when they changed** (2026-12-24). The popup opened slowly, most of all with the
   chart on Month and other work on the Mac. Counted in CPU instructions, which the Mac's load doesn't change (24 days
   of history): opening with Month 563 → 317 million, any change in the model while it's open 404 → 50. The popup without
@@ -483,8 +489,8 @@ options that were ruled out, so they aren't tried again.
   week is pinned at 100%, work goes on paid from extra usage, which only showed in its own $ chart.
   Together draws it in the % chart as % of its monthly limit (each chart in one unit), without the $
   chart, so nothing shows twice; Separate is the default. Day and Week only: over eight weeks a
-  monthly limit would need resets of its own marked. Its line is drawn from the money where recorded
-  (`utilization` is rounded up), and only where some was used: extra usage is spent only once a
+  monthly limit would need resets of its own marked. Its line is the recorded % (since 2026-12-25, below),
+  and only where some was used: extra usage is spent only once a
   limit runs out, so for most of a month it's $0, and a line flat along 0% says nothing and covers
   the session's. With none in the range it's left out (the legend said "Extra usage: none this
   week" until the popup cleanup; its row above says $0); otherwise it starts at the last 0% before the spending. Its own chart does the same with a

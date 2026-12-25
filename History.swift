@@ -20,6 +20,17 @@ public struct HistoryPoint: Codable, Equatable, Sendable {
         self.t = t; self.key = key; self.percent = percent; self.usedMinor = usedMinor
         self.estimated = estimated; self.idle = idle
     }
+
+    /// Its % of the limit as it was then, 0 to 100. Not the money over today's limit: that can have been
+    /// raised or lowered since ($21 of a $25 limit is 1,059% of a $2 one).
+    public var share: Double { min(max(percent, 0), 100) }
+
+    /// The money left under `limitMinor`; nil when the point was recorded under another limit.
+    public func left(of limitMinor: Int64) -> Int64? {
+        guard let used = usedMinor, limitMinor > 0,
+              abs(min(Double(used) / Double(limitMinor) * 100, 100) - share) < 1 else { return nil }   // 1: a % rounded up
+        return max(limitMinor - used, 0)
+    }
 }
 
 public struct UsageHistory: Equatable, Sendable {
