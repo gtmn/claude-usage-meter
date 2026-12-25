@@ -285,10 +285,16 @@ options that were ruled out, so they aren't tried again.
   the chart, so its own chart, or its line off, took Month away from 5h, 7d and Fable. Without it the month is the
   calendar one in UTC, the same as extra usage's, with the week's projection.
 - **Lines: the graph's lines, each on or off** (2026-12-24), for a graph with only what you act on. Checkboxes in Bars
-  and graphs, not clicks on the legend: a hidden line would need a greyed-out legend entry to bring it back. Saved as
+  and graphs, and clicks on the legend (below). Saved as
   the hidden ones (`chartHiddenLines`), so a line added later shows. They only change the graphs: Fable's own setting
   (Always, When used, Off) still covers its bar and its line together. Other accounts' 5h and 7d lines follow them,
   their budgets don't. The week still runs from the 7 d reset while its line is off.
+- **A click on the legend hides or shows a line** (2026-12-25), the same saved choice as the checkboxes, which were
+  too far away for something switched while looking at the graph. Ruled out a day earlier because a hidden line needs
+  a greyed-out entry to bring it back; that entry also says that a line is hidden, which nothing in the popup did. The
+  last line showing can't be clicked away (the graph would go, and the legend with it); the checkboxes still can. Not
+  for accounts that aren't signed in: their lines follow. Ruled out: a "Lines" menu beside the ranges (two clicks, in
+  a full row) and a right-click on the graph (hard to find).
 - **The charts draw less, and only when they changed** (2026-12-24). The popup opened slowly, most of all with the
   chart on Month and other work on the Mac. Counted in CPU instructions, which the Mac's load doesn't change (24 days
   of history): opening with Month 563 → 317 million, any change in the model while it's open 404 → 50. The popup without

@@ -297,7 +297,8 @@ private struct ChartPlan {
         let extraLine = extra.together ? shownExtra(s) : nil
         var out = !drawsLimits(s, extra: extraLine) ? [] : [ChartItem(id: id + "-limits", kind: .limits(LimitsHistoryChart(
             history: history, week: s.window("seven_day"), session: s.window("five_hour"), extra: extraLine,
-            extraView: extra, now: now, models: Self.models(s), modelWeek: Self.modelWeek(s), frozen: frozen)))]
+            extraOff: extra.together && extraLine == nil ? s.extraUsage : nil, extraView: extra, now: now,
+            models: Self.models(s), modelWeek: Self.modelWeek(s), frozen: frozen)))]
         // Separate: its own $ chart. No log estimates: most Claude Code activity is covered by the
         // plan, and the logs can't tell which part was paid extra.
         if extraLine == nil, let w = shownExtra(s) {
@@ -345,7 +346,7 @@ private struct ChartPlan {
             if drawsLimits(s, extra: myLine) || !budgetOverlays.isEmpty || weekly.contains(where: { drawsLimits($0.snapshot, extra: nil) }) {
                 mine.append(ChartItem(id: "me-limits", kind: .limits(LimitsHistoryChart(
                     history: model.reading.history, week: s.window("seven_day"), session: s.window("five_hour"),
-                    extra: myLine, extraView: extra, now: now,
+                    extra: myLine, extraOff: extra.together && myLine == nil ? s.extraUsage : nil, extraView: extra, now: now,
                     models: Self.models(s), modelWeek: Self.modelWeek(s), others: weeklyOverlays + budgetOverlays,
                     name: myName))))
             }
@@ -1157,6 +1158,51 @@ struct ModeSwitch: View {
     }
 }
 
+/// A line's name in the legend, which hides or shows the line with a click. Off: dimmed, its stroke
+/// grey and broken, so it isn't told by colour alone.
+private struct LegendSwitch: View {
+    let name: String
+    let color: Color
+    /// More about the line, on hover.
+    let detail: String?
+    let on: Bool
+    /// Nil for the last line showing, which stays.
+    let click: (() -> Void)?
+    @ViewState private var hovered = false
+
+    private var help: String {
+        let action: String? = click == nil ? nil : on ? "Hide line" : "Show line"
+        return [detail, action].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    var body: some View {
+        Button { click?() } label: {
+            HStack(spacing: 4) {
+                stroke.frame(width: 10, height: 2)
+                Text(name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).opacity(on ? 1 : 0.55)
+            }
+            // A bigger target than the 10 pt text, without moving anything.
+            .padding(.horizontal, 4).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(hovered && click != nil ? 0.1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -4).padding(.vertical, -3)
+        .onHover { hovered = $0 }
+        .helpIfAny(help)
+        .accessibilityLabel(name + " line")
+        .accessibilityValue(on ? "Shown" : "Hidden")
+    }
+
+    @ViewBuilder private var stroke: some View {
+        if on {
+            Capsule().fill(color)
+        } else {
+            HStack(spacing: 2) { Capsule(); Capsule() }.foregroundStyle(ChartInk.muted)
+        }
+    }
+}
+
 /// One option of a ModeSwitch.
 private struct ModeSegment: View {
     let label: String
@@ -1902,7 +1948,7 @@ struct LimitsHistoryChart: View, Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.now == b.now && a.week == b.week && a.session == b.session && a.extra == b.extra && a.extraView == b.extraView
             && a.models == b.models && a.modelWeek == b.modelWeek && a.frozen == b.frozen && a.name == b.name
-            && a.others == b.others && a.history == b.history
+            && a.others == b.others && a.history == b.history && a.extraOff == b.extraOff
     }
 
     let history: UsageHistory
@@ -1913,6 +1959,8 @@ struct LimitsHistoryChart: View, Equatable {
     /// Pro/Max extra usage (Together): a line in % of its monthly limit, so work going on while the
     /// session or the week is flat at 100% shows as money being spent.
     var extra: UsageWindow? = nil
+    /// The same with its line switched off: only for its dimmed legend entry.
+    var extraOff: UsageWindow? = nil
     /// Its line counts down what's left (Left), labelled in % or money, as the View menu says.
     var extraView = ExtraUsageView()
     let now: Date
@@ -1926,7 +1974,10 @@ struct LimitsHistoryChart: View, Equatable {
     @AppStorage(MenuBarImage.GraphLine.key) private var hiddenLines = ""
     private func draws(_ line: MenuBarImage.GraphLine) -> Bool { !MenuBarImage.GraphLine.hidden(saved: hiddenLines).contains(line) }
     private func shownModels(start: Date = .distantPast, end: Date = .distantFuture) -> [String] {
-        guard draws(.model) else { return [] }
+        draws(.model) ? namedModels(start: start, end: end) : []
+    }
+    /// The models the legend names: also with their line switched off.
+    private func namedModels(start: Date, end: Date) -> [String] {
         switch MenuBarImage.ModelWeekShow(saved: modelShow) {
         case .always: return models
         case .off: return []
@@ -2078,7 +2129,9 @@ struct LimitsHistoryChart: View, Equatable {
         // Day: where each session reset (a dashed line), and the current session's start.
         let resets = day && draws(.session) ? Self.sessionStarts(history, session: session, from: start, to: seriesEnd) : []
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
-        let series = lineSeries(start: start, end: seriesEnd, hourly: month)
+        // The legend also names this account's lines that are switched off (dimmed, to click back on).
+        let named = lineSeries(start: start, end: seriesEnd, hourly: month)
+        let series = named.filter { isOn($0.0) }
         // Times the 5 h session hit its limit (only when the plan has a 5 h limit).
         let hits = series.contains { $0.0.key == "five_hour" } ? history.limitHits(from: start, to: seriesEnd) : []
         let times = Array(Set(series.flatMap { $0.1.map(\.t) })).sorted()
@@ -2100,7 +2153,8 @@ struct LimitsHistoryChart: View, Equatable {
         // One line where it fits: short names once it's crowded ("Week" for "Week (7 d)"), other
         // accounts' lines after these, then the ⓘ; else two lines. Extra usage with none in the range
         // is simply left out: its row above says $0, as 5h and 7d's numbers are only in their rows.
-        let mine = series.map(\.0).filter { !$0.faint }, theirs = series.map(\.0).filter(\.faint)
+        // A click on one of this account's names hides or shows its line (`GraphLine.clicked`).
+        let mine = named.map(\.0).filter { !$0.faint }, theirs = series.map(\.0).filter(\.faint)
         let info = theirs.contains(where: { $0.budget != nil })
             ? "A budget is all usage; extra usage only what went past the plan's limits. Each in % of its own limit, never added up." : nil
         let crowded = mine.count + theirs.count > 3
@@ -2175,18 +2229,32 @@ struct LimitsHistoryChart: View, Equatable {
 
     private func legendRow(_ lines: [Line], info: String?, brief: Bool) -> some View {
         HStack(spacing: 10) {
-            ForEach(lines, id: \.key) { legendEntry($0, brief: brief) }
+            ForEach(lines, id: \.key) { legendEntry($0, among: lines, brief: brief) }
             if let info { InfoMark(text: info) }
         }
         .fixedSize()
     }
 
-    private func legendEntry(_ l: Line, brief: Bool = false) -> some View {
-        HStack(spacing: 4) {
-            Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
-            Text(brief ? l.brief ?? l.name : l.name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+    @ViewBuilder
+    private func legendEntry(_ l: Line, among: [Line], brief: Bool) -> some View {
+        let name = brief ? l.brief ?? l.name : l.name
+        if !l.faint, !frozen, let line = MenuBarImage.GraphLine.of(l.key) {
+            let saved = MenuBarImage.GraphLine.clicked(hiddenLines, line, among: among.compactMap { .of($0.key) })
+            LegendSwitch(name: name, color: l.color, detail: l.detail, on: draws(line),
+                         click: saved.map { s in { hiddenLines = s } })
+        } else {
+            HStack(spacing: 4) {
+                Capsule().fill(l.color).frame(width: 10, height: l.faint ? 1.25 : 2)
+                Text(name).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .helpIfAny(l.detail ?? "")
         }
-        .helpIfAny(l.detail ?? "")
+    }
+
+    /// Whether a line is drawn: by its switch, for another account's too; a budget always is.
+    private func isOn(_ l: Line) -> Bool {
+        guard l.budget == nil, let line = MenuBarImage.GraphLine.of(l.dataKey ?? l.key) else { return true }
+        return draws(line)
     }
 
     /// A line: faint where unrecorded, its value at the end (not for other accounts' lines: they'd
@@ -2299,22 +2367,25 @@ struct LimitsHistoryChart: View, Equatable {
     /// The lines over `start`…`end`: the week, the session, a model's own week, extra usage
     /// (Together), then other accounts'.
     /// `hourly`: at most one point per hour (Month), each hour's highest.
+    /// With this account's switched-off lines (see `isOn`), which only the legend names.
     private func lineSeries(start: Date, end: Date, hourly: Bool = false) -> [(Line, [ChartPoint])] {
         let weekColor = ChartInk.series1(scheme), sessionColor = ChartInk.series2(scheme)
         let otherKeys: [(String, String, Color)] = [("seven_day", "7d", weekColor), ("five_hour", "5h", sessionColor)]
         let left = extraView.left
+        let extra = self.extra ?? extraOff
+        let models = namedModels(start: start, end: end)
         let limitText = extra?.spend.map { currency($0.limit.amount, $0.limit.currency) } ?? ""
         let extraLine = extra != nil
             // Shorter beside a model's line: four names don't fit in one legend row.
             // No amount in the name, as for 5h and 7d: its scale ($50 = 100%) is in the entry's hover.
-            ? [Line(key: "extra_usage", name: !shownModels(start: start, end: end).isEmpty ? (left ? "Extra left" : "Extra usage")
+            ? [Line(key: "extra_usage", name: !models.isEmpty ? (left ? "Extra left" : "Extra usage")
                                                 : (left ? "Extra usage left" : "Extra usage") + " (month)",
                     short: left ? "Left" : "Extra", color: ChartInk.ink(scheme), brief: left ? "Extra left" : "Extra usage",
                     detail: "In % of its \(limitText) monthly limit" + (extraView.percent ? "" : ": \(limitText) = 100%"))] : []
         let lines = [
             Line(key: "seven_day", name: "Week (7 d)", short: "7d", color: weekColor, brief: "Week"),
             Line(key: "five_hour", name: "Session (5 h)", short: "5h", color: sessionColor, brief: "Session"),
-        ] + zip(shownModels(start: start, end: end), [ChartInk.series3(scheme)]).map { key, color in
+        ] + zip(models, [ChartInk.series3(scheme)]).map { key, color in
             let model = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
             return Line(key: key, name: "\(model) (7 d)", short: model, color: color, brief: model)
         } + extraLine + others.flatMap { o -> [Line] in
@@ -2332,10 +2403,7 @@ struct LimitsHistoryChart: View, Equatable {
                      color: color.opacity(0.8), source: o.history, dataKey: key)
             }
         }
-        return lines.filter { l in
-            guard l.budget == nil, let line = MenuBarImage.GraphLine.of(l.dataKey ?? l.key) else { return true }
-            return draws(line)
-        }.map { l in
+        return lines.filter { isOn($0) || (!$0.faint && !frozen) }.map { l in
             // A past period ends before its reset: the next one's first point isn't part of it.
             let raw = (l.source ?? history).series(l.dataKey ?? l.key, from: start, to: end)
                 .filter { $0.estimated != true && ($0.t < end || end == now) }

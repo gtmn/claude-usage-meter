@@ -279,7 +279,9 @@ projection`). Further:
 - **Lines** (5h, 7d, Fable, Extra: those your plan has; all on by default): which lines the graphs draw, each
   with its projection, legend entry and hover. The bars above the graphs stay. Extra off also hides its own
   chart, and with every line off there's no graph. Without 7d, **Long view** pages through Fable's weeks, or
-  isn't offered without Fable either.
+  isn't offered without Fable either. Quicker: **click a name in the legend** above the limits graph to hide its line,
+  and again to show it. A hidden line's name stays there, dimmed; the last line showing can't be hidden that way.
+  Extra usage in a chart of its own, and the long view, have no such legend: use the checkboxes.
 - **Time used under each bar** (on by default): how much of each limit's window has gone by (`· 62% of time`).
 
 With Dot or Off, the choices that would leave it empty are greyed out. Before 0.2.1 it followed the limits'

@@ -242,6 +242,14 @@ check("a line off, then on again", Line.saved("", .extra, on: false) == "extra_u
 check("two off", Line.hidden(saved: Line.saved("extra_usage", .model, on: false)) == [.extra, .model])
 check("a saved line that no longer exists is ignored", Line.hidden(saved: "gone,five_hour") == [.session])
 check("which line a limit draws", Line.of("seven_day_fable") == .model && Line.of("seven_day") == .week && Line.of("other") == nil)
+// A click on the legend: the same saved choice as the settings, but never the last line showing.
+check("legend click: hides a line", Line.clicked("", .session, among: [.week, .session]) == "five_hour")
+check("legend click: brings it back", Line.clicked("five_hour", .session, among: [.week, .session]) == "")
+check("legend click: not the last one showing", Line.clicked("five_hour", .week, among: [.week, .session]) == nil)
+check("legend click: not the only one", Line.clicked("", .week, among: [.week]) == nil)
+check("legend click: a line on but not in this legend doesn't count", Line.clicked("five_hour", .week, among: [.week, .session]) == nil
+      && Line.clicked("five_hour", .week, among: [.week, .session, .model]) == "five_hour,seven_day")
+check("legend click: any line comes back when all are off", Line.clicked("five_hour,seven_day", .week, among: [.week, .session]) == "five_hour")
 
 print(failures == 0 ? "menubar: all passed" : "menubar: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -297,6 +297,13 @@ enum MenuBarImage {
             if on { h.remove(line) } else { h.insert(line) }
             return allCases.filter(h.contains).map(\.rawValue).joined(separator: ",")
         }
+        /// What to save after a click on `line` in a legend naming `among`. Nil for the last one showing
+        /// there: without it the graph would go, and its legend with it.
+        static func clicked(_ old: String, _ line: GraphLine, among: [GraphLine]) -> String? {
+            let off = hidden(saved: old)
+            if off.contains(line) { return saved(old, line, on: true) }
+            return among.contains { $0 != line && !off.contains($0) } ? saved(old, line, on: false) : nil
+        }
     }
 
     /// Extra usage in the menu bar: Off, When at risk (projected to run out before the monthly
