@@ -645,6 +645,22 @@ private struct FocusReset: NSViewRepresentable {
     func updateNSView(_ nsView: Watcher, context: Context) {}
 }
 
+/// Refresh now, or a spinner while fetching. A view of its own, always the button's size: the fetch that starts
+/// as the popup opens then draws and lays out nothing else.
+private struct RefreshButton: View {
+    @ObservedObject var activity: FetchActivity
+    let refresh: () -> Void
+
+    var body: some View {
+        Button(action: refresh) { Image(systemName: "arrow.clockwise") }
+            .buttonStyle(.borderless)
+            .help("Refresh now")
+            .disabled(activity.isLoading)
+            .opacity(activity.isLoading ? 0 : 1)
+            .overlay { if activity.isLoading { ProgressView().controlSize(.mini) } }
+    }
+}
+
 struct UsagePanel: View {
     static let width: CGFloat = 356
     static let padding: CGFloat = 12
@@ -675,13 +691,7 @@ struct UsagePanel: View {
                 Button { settingsShown.toggle() } label: { Image(systemName: settingsShown ? "gearshape.fill" : "gearshape") }
                     .buttonStyle(.borderless)
                     .help(settingsShown ? "Hide the menu bar settings" : "Menu bar settings")
-                if model.isLoading {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.borderless)
-                        .help("Refresh now")
-                }
+                RefreshButton(activity: model.activity) { model.refresh() }
             }
 
             if let release = updater.available {

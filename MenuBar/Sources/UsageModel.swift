@@ -239,6 +239,12 @@ extension UsageHistory {
     }
 }
 
+/// Whether a fetch is running, apart from the model: only the popup's refresh button shows it (`RefreshButton`).
+@MainActor
+final class FetchActivity: ObservableObject {
+    @Published fileprivate(set) var isLoading = false
+}
+
 /// Polls usage every 5 minutes (and on wake / when the panel opens).
 /// Keeps the last good snapshot when a fetch fails, so the bar never goes blank.
 @MainActor
@@ -254,7 +260,12 @@ final class UsageModel: ObservableObject {
     @Published private(set) var showingSaved = false
     /// Set when no source produced data on the last attempt.
     @Published private(set) var error: String?
-    @Published private(set) var isLoading = false
+    /// A fetch is running. Not `@Published` here: every view of the model would be drawn again, chart included.
+    private(set) var isLoading: Bool {
+        get { activity.isLoading }
+        set { activity.isLoading = newValue }
+    }
+    let activity = FetchActivity()
     @Published private(set) var lastAttempt: Date?
     /// Claude Code's login can't come back without signing in again (see `LoginNudge.signInNeeded`):
     /// the popup offers Sign in… and the menu bar item fades. Cleared by the next successful fetch.

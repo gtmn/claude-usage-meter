@@ -319,6 +319,14 @@ options that were ruled out, so they aren't tried again.
     recorded all along came out in pieces, partly faint (225 gaps for 8 real ones). They now come from all the points
     (`ChartPoint.hourly`, RecordedLine.swift, tested in `tests/history-src`).
   - Tried without much gain: `LinePlot` (macOS 15) instead of a mark per point; kept, with the marks for macOS 14.
+- **A starting fetch redraws only the refresh button** (2026-12-25). Most openings start a fetch, and `isLoading` in the
+  model drew and laid out the whole popup again, chart included, just as it appeared. It's now in `FetchActivity`,
+  which only `RefreshButton` observes; the spinner takes the button's place at its size, so the header no longer
+  shifts. Counted in the real popup, in million CPU instructions: a fetch starting 131 → 12, so opening with it
+  234 → 111 (settings open 425 → 168).
+  - macOS keeps the popup alive between openings: only the first after a launch builds it (about 850), later ones
+    take about 100, closing 50. The counts in the entry above are for building it. Ruled out for that reason: showing
+    a picture of the last graph first and the settings later, which would only help the first opening.
 - **Extra usage is managed on claude.ai: the popup only links there** (2026-12-10). **Manage on web…** at the
   end of the extra usage row, and after "Extra usage is off" under a full limit (which has no row of
   its own), opens claude.ai's Settings > Usage in the browser, where it's switched on or off and its
