@@ -11,7 +11,7 @@ on Enterprise/Team seats. No browser cookie to paste: it reuses the login that
 > Claude Code keeps in your Keychain and calls an undocumented endpoint that may change or stop
 > working at any time. Read the code before you trust it with your account.
 
-<img src="docs/screenshots/hero.png" width="412" alt="The popup opened under the menu bar item: the item shows 5h 20% →35% and 7d 60% →105%; the popup has Session 5 h at 20%, on track for about 35%, Week all models at 60% in orange, runs out 8 h before the weekly reset, a line graph of the week with a dashed projection to 100%, and the settings below: Usage in menu bar with Customise…, and Bars and graphs in popup with Lines 5h and 7d and Time used under each bar">
+<img src="docs/screenshots/hero.png" width="412" alt="The popup opened under the menu bar item: the item shows 5h 20% →35% and 7d 60% →105%; the popup has Session 5 h at 20%, on track for about 35%, Week all models at 60% in orange, runs out 8 h before the weekly reset, a line graph of the week with a dashed projection to 100%, and the settings below: Usage in menu bar with Customise…, and Bars and graphs in popup with Lines 5h and 7d and Time used under each bar, and the version beside Quit at the bottom">
 
 *Sample numbers and a made-up history, rendered by the app itself.*
 
