@@ -737,12 +737,11 @@ struct UsagePanel: View {
         .onAppear { model.refreshIfStale() }
     }
 
-    /// The settings' last row: open at login (or how it's opened) and Quit.
-    /// The settings' last row: what the update check found, and Quit. The app's own switches are in
-    /// the header's ⋯ menu (`appMenu`).
-    /// Updates, the signed-out notice and opening at login: set once, so in a menu, not in the settings.
+    /// The version, updates, the signed-out notice and opening at login: set once, so in a menu, not in
+    /// the settings.
     private var appMenu: some View {
         Menu {
+            Text("Usage Meter \(updater.versionLine)")
             Toggle("Check for updates daily", isOn: $checkForUpdates)
             Button("Check for updates now") { Task { await updater.checkNow() } }.disabled(updater.checking)
             Divider()
@@ -760,16 +759,15 @@ struct UsagePanel: View {
         .fixedSize()
         .onChange(of: checkForUpdates) { _, _ in Task { await updater.check() } }
         .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
-        .help("Updates, the signed-out notice and opening at login")
+        .help("Version, updates, the signed-out notice and opening at login")
     }
 
+    /// The settings' last row: the version with what the update check found, and Quit. The app's own
+    /// switches are in the header's ⋯ menu (`appMenu`).
     private var appRow: some View {
         HStack(spacing: 8) {
-            if updater.checking {
-                ProgressView().controlSize(.mini)
-            } else if let result = updater.checkResult {
-                Text(result).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-            }
+            Text("Version \(updater.versionLine)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            if updater.checking { ProgressView().controlSize(.mini) }
             Spacer()
             Button("Quit") { NSApp.terminate(nil) }.help("Quit Usage Meter (⌘Q)")
         }

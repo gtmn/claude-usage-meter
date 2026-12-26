@@ -132,6 +132,9 @@ options that were ruled out, so they aren't tried again.
   first). With two values both carry their word ("$12 used", "$38 left"); with Labels off a symbol
   instead, ● spent (filled, like the spent part of a ring) and ○ left, one character as the projection's
   arrow is. A projection keeps its word ("→$10 left").
+- **The version in the ⋯ menu and at the bottom of the settings** (2026-12-26). It only showed in the
+  update check's answer, which sat in the settings' last row while the check itself is in the ⋯ menu: with
+  the settings closed, nobody saw the answer. Now both places name the version, with the answer after it.
 - **One row per menu bar item: preview, look menu, Customise…** (2026-12-05). The grid of look tiles
   showed every look all the time, though one is picked once and then mostly looked at. Now each item
   is one row: how it looks now, a menu of the looks (each drawn with the user's numbers) and

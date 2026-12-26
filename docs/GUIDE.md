@@ -206,9 +206,9 @@ into a session: *Runs out around 10:52*.
 
 The gear button at the top of the popup shows or hides the settings (open on first start;
 the app remembers when you close them). They sit under the graph: **Usage in menu bar**,
-**Extra usage** (with extra usage turned on), **Bars and graphs in popup**, then **Quit** (⌘Q also quits while the popup is open). The app's own switches
+**Extra usage** (with extra usage turned on), **Bars and graphs in popup**, then the version and **Quit** (⌘Q also quits while the popup is open). The app's own switches
 (**Check for updates daily**, **Check for updates now**, **Notify when signed out**, **Open at login**) are in
-the **⋯** menu next to the gear.
+the **⋯** menu next to the gear, under the version.
 Hover over a control to see what it does. With Keyboard navigation on (System Settings → Keyboard), no control has focus when the popup opens; Tab moves through them from there. When the popup would be taller than the screen, the settings
 scroll inside it.
 
@@ -309,7 +309,7 @@ downloaded copy asks for the latest GitHub release.
 
 The app asks at most once a day, also across restarts and sleep. **Check now** asks once, right away, also
 with the setting off, and says "Up to date" or which
-version is out. A dev build hears about releases but doesn't install them. `UsageMeter --check-update`
+version is out, next to this copy's version in the **⋯** menu and at the bottom of the settings. A dev build hears about releases but doesn't install them. `UsageMeter --check-update`
 asks once from the command line.
 
 ## How it gets the data

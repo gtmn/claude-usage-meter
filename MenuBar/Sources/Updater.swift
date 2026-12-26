@@ -28,6 +28,9 @@ final class Updater: ObservableObject {
     /// Only a released version (plain "0.1.11") installs updates; a dev build just hears about them.
     var canInstall: Bool { UpdateCheck.numbers(current) != nil }
 
+    /// This copy's version and what the last check found, for the ⋯ menu and the settings' last row.
+    var versionLine: String { [current, checkResult].compactMap { $0 }.joined(separator: " · ") }
+
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private var enabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
@@ -98,8 +101,8 @@ final class Updater: ObservableObject {
         remember(release)
         let newer = UpdateCheck.isNewer(release.version, than: current)
         available = newer ? release : nil
-        checkResult = !canInstall ? "Latest: \(release.version) (dev build)"
-            : newer ? "\(release.version) is out" : "Up to date (\(current))"
+        checkResult = !canInstall ? "Latest: \(release.version)"
+            : newer ? "\(release.version) is out" : "Up to date"
     }
 
     /// The newest version this copy can install: for a Homebrew copy the one in the tap's formula

@@ -38,10 +38,11 @@ notification once (asking for permission the first time) and prints whether macO
 
 The images in [`screenshots/`](screenshots) are rendered from sample numbers (no Keychain access,
 no real usage), so they can be regenerated at any time. `TZ=UTC` keeps the times in UTC, so the
-images don't show the time zone of the Mac that rendered them. From the repo root:
+images don't show the time zone of the Mac that rendered them. The settings show the version, so build with
+the one about to be released (here 0.3.1). From the repo root:
 
 ```bash
-cd MenuBar && ./build.sh && cd ..
+cd MenuBar && USAGE_METER_VERSION=0.3.1 ./build.sh && cd ..
 export TZ=UTC
 APP=MenuBar/build/UsageMeter.app/Contents/MacOS/UsageMeter
 S=docs/screenshots
