@@ -21,7 +21,7 @@ what was ruled out) and `docs/BACKLOG.md` (what's next).
   No personal data in external requests.
 - Before merging to `main`: `./test.sh` and `MenuBar/build.sh` on the Mac at hand (no CI machine; GitHub runs the
   tests again on every push to `main` that changes more than docs). Fixes go into the commit they belong to, not on top.
-- Commit as `gtmn <3950572+gtmn@users.noreply.github.com>`; branch, then fast-forward merge; push over SSH.
+- Commit as `gtmn <3950572+gtmn@users.noreply.github.com>`; branch, then fast-forward merge; push to `origin`.
   Don't change `gh` auth. Don't commit in the dotfiles repo from here.
 
 ## Swift and preview gotchas
