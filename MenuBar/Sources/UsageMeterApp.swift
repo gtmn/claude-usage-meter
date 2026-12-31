@@ -2,7 +2,8 @@ import SwiftUI
 
 @main
 struct UsageMeterApp: App {
-    @StateObject private var model = UsageModel(
+    @StateObject private var model = CommandLine.arguments.contains("--sample") && CommandLine.arguments.contains("marks")
+        ? .sampleHeldBack() : UsageModel(
         preview: CommandLine.arguments.contains("--sample")
             ? (CommandLine.arguments.contains("enterprise") ? .sampleEnterprise
                : (CommandLine.arguments.contains("extra") ? UsageSnapshot.sampleWithExtra : UsageSnapshot.sample)
@@ -10,7 +11,7 @@ struct UsageMeterApp: App {
     )
 
     init() {
-        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day|month] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [hidelines=five_hour,seven_day,model,extra_usage] [longline=model] [full|burst] [stale] [over] [sheet=pro-max|enterprise]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
+        // `UsageMeter --render-preview out.png [live] [offline] [enterprise] [hover] [light] [daily] [seen] [saved] [compact|dots|icon|text] [mono] [amount] [extra] [fable] [only5h|only7d] [beside|projected] [update] [updatefailed] [signedout] [panel|settings|scene] [nolabels] [nopercent] [nopace] [noahead] [left|early] [overview|day|month] [back=N] [accounts|accounts=same] [account=N] [carried] [extrashow=off|used|always] [extracounts=left] [charts=together|separate] [shows=used|left] [unit=percent|money] [hidelines=five_hour,seven_day,model,extra_usage] [longline=model] [full|burst] [stale] [over] [sheet=pro-max|enterprise] [marks] [markslist] [markedit]` (`hover=0.85`: pointer at 85% of the times): render the panel rows (`panel`: the whole popup; `settings`: its menu bar settings; `scene`: the whole popup opened under the item on a plain menu bar) to a PNG and exit.
         let args = CommandLine.arguments
         if args.contains("--check-update") { Updater.checkFromCommandLine() }
         if args.contains("--test-notification") { SignInNotifier.testFromCommandLine() }
@@ -28,6 +29,14 @@ struct UsageMeterApp: App {
             MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+extension UsageModel {
+    /// The made-up week held back from (`UsageHistory.sampleHeldBack`).
+    static func sampleHeldBack() -> UsageModel {
+        let (snap, history, marks) = UsageHistory.sampleHeldBack()
+        return UsageModel(preview: snap, history: history, logWeights: [], marks: marks)
     }
 }
 
@@ -83,13 +92,16 @@ enum PreviewRenderer {
         // `seen` (live): as if the app had watched the budget reset at the start of this month.
         let seen = live && CommandLine.arguments.contains("seen")
             ? Spend.utc.date(from: Spend.utc.dateComponents([.year, .month], from: Date())) : nil
-        let model = UsageModel(preview: snap,
+        // `marks`: a week held back from, with its marks. `markslist`: their popover's content alone, `markedit`: editing one.
+        let a = CommandLine.arguments
+        let heldBack = a.contains("marks") || a.contains("markslist") || a.contains("markedit")
+        let model = heldBack ? .sampleHeldBack() : UsageModel(preview: snap,
                                problem: signedOut ? UsageModel.signedOutMessage : saved ? "Too many requests, will retry"
                                    : offline ? "Offline" : nil,
                                saved: saved, signedOut: signedOut,
                                history: previewHistory, logWeights: logs, accounts: accounts, seenReset: seen)
         writeLabelPreview(model: model, output: output)
-        if ["panel", "settings", "scene"].contains(where: CommandLine.arguments.contains) {
+        if ["panel", "settings", "scene", "markslist", "markedit"].contains(where: CommandLine.arguments.contains) {
             writePanel(model: model, light: light, output: output)
         }
         let view = UsageRows(model: model)
@@ -175,7 +187,9 @@ enum PreviewRenderer {
         let appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         NSApplication.shared.appearance = appearance
         // `settings`: only the menu bar settings, as in the popup.
-        let content = a.contains("settings")
+        let content = a.contains("markslist") || a.contains("markedit")
+            ? AnyView(MarksEditor(model: model, editing: a.contains("markedit") ? model.marks.all.last { $0.note != nil } : nil))
+            : a.contains("settings")
             ? AnyView(MenuBarSettings(model: model).padding(UsagePanel.padding)
                 .frame(width: UsagePanel.width, alignment: .leading))
             : AnyView(UsagePanel(model: model))

@@ -17,52 +17,9 @@
      they arrive as null (checked 2026-12-02, twice). The app logs their types once one of them has a
      value ("five_hour $ fields now sent: …" in `~/Library/Logs/UsageMeter.log`, never the amounts);
      then build the session row's "$… of $…" from that format.
-
-## Designed, for later
-
-### Marks for holding back before the weekly limit (2026-12-30)
-
-**Why.** A week can be over long before 100%: you see the limit coming, use Claude less, then hardly at all, and
-the week ends at 99%. The history shows no hit for it (`PeriodSummary.ranOutAt` needs 99.5%). Seen in the week of
-28 December: used less from Monday morning (85%), only sparingly from Tuesday 08:00 (98%), 99% from Tuesday
-afternoon, never 100%. Looking back should show when the limit started to hold you back, not only when it blocked.
-
-**What it does**
-
-- Two marks for the weekly limit, set by hand: **Easing off** and **Only sparingly**. Either can be set without the
-  other. **Back to normal** ends them; otherwise the week's next recorded reset does, an early one included.
-- Set from the popup, by the week's row or in the ⋯ menu. Each has a time (now, or earlier) and an optional note.
-  Past marks can be added, edited and deleted.
-- The graph shades the time from Easing off lightly, from Only sparingly more strongly, next to the real hits.
-- A past week's hover sums it up: "Eased off Mon at 85%, sparingly from Tue at 98%, never hit 100%, held back for
-  2.9 days". The percentages come from the history at the mark's time and aren't saved with the mark. Held back runs
-  from the first mark to Back to normal or the reset ("so far" while neither has happened).
-
-**What it doesn't do.** Marks only record. No estimate of what would have been used without holding back, no change to
-projections, pace, colours or real hits, and no reminder that asks for a mark. The 5h session, Fable's week and
-budgets get no marks.
-
-**Approaches**
-
-| Where marks are kept | For and against |
-|---|---|
-| **Own file, `marks.json`, next to the history (proposed)** | Typed by hand, so can't be recorded again: stays apart from measured data and its thinning, and `history.json` stays as it is |
-| As points in `history.json` | One file, but every reader of points would have to skip them, and `prune` thins old points |
-| In `accounts.json` | Already holds choices made by hand, but it's about which account the history belongs to |
-
-A mark needs no account in the file: like a history point, it belongs to the account signed in at its time
-(`AccountLog.owner(at:)`), so Carry over and Separate work for marks too.
-
-**To watch when building**
-
-- `periods(of:)` counts back in fixed 7 days, so an early reset falls inside a period (25 December: 45% to 0%). Marks end
-  at the recorded drop (`resets("seven_day")`), so a period can hold marks from before and after one.
-- A file that can't be read must not be overwritten with an empty one.
-- Test: ending at a reset, an early reset and Back to normal; one mark without the other; a backdated mark; an account
-  switch; a mark at a time without recorded points.
-- Left to the builder: the exact place in the popup, the shading's colours (check contrast in light and dark), and the
-  wording. Add the two marks to `GLOSSARY.md`.
-- First use: add the marks of the week above (Monday morning, Tuesday 08:00, and a note that Sunday already looked tight).
+3. **Marks for holding back, first use.** Add the marks of the week of 28 December in the app: easing off on
+   Monday morning (85%, with a note that Sunday already looked tight), only sparingly from Tuesday 08:00 (98%).
+   Checked so far with sample data only, and not yet by hand from the real menu bar popup.
 
 ## Ideas (not decided)
 
@@ -86,6 +43,9 @@ A mark needs no account in the file: like a history point, it belongs to the acc
 
 ## Done
 
+- **Marks for holding back before the weekly limit** (2026-12-31): Easing off, Only sparingly and Back to normal, set
+  from the flag at the week's row, shaded in the graph and summed up in a past week's hover. See DECISIONS (History
+  and estimates).
 - **The Update button's restart, tried for real** (2026-12-02, 0.2.0 → 0.2.1): "brew upgrade to 0.2.1
   exited with 0", then a new 0.2.1 process started by itself 14 s later as the Homebrew service;
   `brew test` passed. The log line "brew services restart exited with 0" turned out to report `date`'s

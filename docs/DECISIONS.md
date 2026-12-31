@@ -448,6 +448,19 @@ options that were ruled out, so they aren't tried again.
 - **5 h limit hits come from the history** (2026-11-19): a session counts once from its first point at 100%
   until usage drops (the reset). Blocked time runs to that first lower point; if nothing was recorded for
   over 30 minutes before it, the reset time isn't known and the time counts "at least" to the last 100%.
+- **Marks for holding back are set by hand and only record** (2026-12-31). A week can end at 99% with the limit
+  having held you back for days; nothing in the numbers says so. No estimate of what would have been used
+  otherwise, no effect on projections, and no reminder. Weekly limit only.
+  - *Own file, `marks.json`*: they can't be recorded again, so they stay apart from the history and its
+    thinning. As points in `history.json`, every reader would have to skip them; `accounts.json` is about whose
+    the history is. No account in a mark: it belongs to the one signed in at its time, so Carry over and Separate
+    work for marks too. A file that can't be read is never written over, and each change starts from the file.
+  - *Ended by the recorded drop*, not the calculated week, so an early reset ends them too. After 7 days at the
+    latest: with the Mac off across the reset, or another account signed in, there may be no drop.
+  - *Neutral grey shading*, so the lines and the orange hits keep their colours. The stronger one is as strong
+    as the week's blue line allows at 3:1 (measured in renders: 3.2:1 dark, 3.3:1 light).
+  - *A flag at the week's row*, not the ⋯ menu, which holds what's set once. The popover opens without
+    keyboard focus: with it on the first button, a stray Space would set a mark.
 - **History stays 10-minute for 60 days, then hourly** (2026-11-19). Finer isn't available: the app fetches
   every 5 minutes, and more often runs into the rate limit. Keeping 10-minute points beyond 60 days would
   be about 6 MB a year instead of about 2, rewritten on every fetch, for nothing visible: the long view

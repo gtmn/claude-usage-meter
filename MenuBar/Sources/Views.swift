@@ -625,7 +625,7 @@ struct MenuBarSettings: View {
 /// No control has focus when the popup opens. With Keyboard navigation on (System Settings), AppKit
 /// gives the first checkbox or button focus, or the one clicked last time, and draws its focus ring
 /// at once. Tab still moves through the controls from there.
-private struct FocusReset: NSViewRepresentable {
+struct FocusReset: NSViewRepresentable {
     final class Watcher: NSView {
         private var token: NSObjectProtocol?
         override func viewDidMoveToWindow() {
@@ -820,7 +820,8 @@ struct UsageRows: View {
                                       budgetOnly: model.snapshot?.hasOwnBudget ?? false, now: now,
                                       asOf: model.showingSaved ? model.snapshot?.capturedAt : nil,
                                       sameResetAs: i > 0 ? WindowRow.sameReset(w, above: windows[i - 1]) : nil,
-                                      extra: model.reading.extraAtFull(w))
+                                      extra: model.reading.extraAtFull(w),
+                                      marks: w.key == "seven_day" ? model : nil)
                         }
                         HistoryChart(model: model, now: now)
                             .padding(.top, 2)
@@ -883,6 +884,8 @@ struct WindowRow: View {
     var sameResetAs: String? = nil
     /// At 100%: whether extra usage carries on (see `AccountReading.extraAtFull`), on a line of its own.
     var extra: ExtraAtFull? = nil
+    /// The all-models week: its flag for marks (`MarksFlag`) and the one running now.
+    var marks: UsageModel? = nil
     /// "· 62% of time" after the line (a setting, on by default; the pace tick shows it too).
     static let timeUsedKey = "popupShowsTimeUsed"
     @AppStorage(WindowRow.timeUsedKey) private var showTimeUsed = true
@@ -909,6 +912,7 @@ struct WindowRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
                 Text(window.title(budgetOnly: budgetOnly)).font(.system(size: 11, weight: .semibold))
+                if let marks { MarksFlag(model: marks) }
                 Spacer()
                 Text("\(Int(window.percent.rounded()))%")
                     .font(.system(size: 12, weight: .semibold)).monospacedDigit()
@@ -948,6 +952,7 @@ struct WindowRow: View {
                     if extra == .off { ManageExtraLink() }
                 }
             }
+            if let marks { MarksLine(model: marks) }
         }
     }
 

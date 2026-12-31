@@ -199,6 +199,35 @@ extension UsageHistory {
         return pts
     }
 
+    /// A week held back from for previews (`marks`), its numbers, history and marks: an early reset on its second
+    /// day, 85% three days later (easing off), 98% a day on (only sparingly), then 99% and never 100%. Two earlier
+    /// weeks have marks too.
+    static func sampleHeldBack(now: Date = Date()) -> (UsageSnapshot, UsageHistory, Marks) {
+        let day: TimeInterval = 86400
+        let base = UsageSnapshot.sample([])
+        let reset = now.addingTimeInterval(day * 0.8), start = reset.addingTimeInterval(-7 * day)
+        let snap = UsageSnapshot(source: .oauth, capturedAt: now, windows: base.windows.map {
+            $0.key == "seven_day" ? UsageWindow(key: $0.key, percent: 99, resetsAt: reset) : $0
+        })
+        let corners: [(Double, Double)] = [(0, 0), (1.2, 45), (1.21, 0), (4.17, 85), (5.12, 98), (5.4, 99), (6.2, 99)]
+        var week: [HistoryPoint] = []
+        for (a, b) in zip(corners, corners.dropFirst()) {
+            for d in stride(from: a.0, to: b.0, by: 1.0 / 72) {
+                week.append(HistoryPoint(t: start.addingTimeInterval(d * day), key: "seven_day",
+                                         percent: (a.1 + (b.1 - a.1) * (d - a.0) / (b.0 - a.0)).rounded()))
+            }
+        }
+        week.append(HistoryPoint(t: now, key: "seven_day", percent: 99))
+        let rest = sample(for: snap, now: now).points.filter { $0.key != "seven_day" || $0.t < start }
+        func mark(_ kind: HoldKind, _ days: Double, _ note: String? = nil) -> Mark {
+            Mark(kind: kind, at: start.addingTimeInterval(days * day), note: note)
+        }
+        return (snap, UsageHistory(points: rest + week), Marks([
+            mark(.easingOff, 4.17, "The day before already looked tight"), mark(.onlySparingly, 5.12),
+            mark(.easingOff, -17), mark(.backToNormal, -15.5), mark(.onlySparingly, -51.5),
+        ]))
+    }
+
     /// Two made-up accounts for previews (`accounts`): "Example Org" of another kind until two days
     /// ago, then "Sample Co", the snapshot's. The switch note asks about the earlier one.
     /// `sameKind`: both of the snapshot's kind (their lines share the charts).
@@ -304,7 +333,18 @@ final class UsageModel: ObservableObject {
         let lastSeen: Date
         let history: UsageHistory
         let snapshot: UsageSnapshot
+        /// When the weekly limit held this account back (`Marks`).
+        let heldBack: [HeldBack]
     }
+
+    /// Marks for holding back before the weekly limit, set by hand (every account's).
+    @Published private(set) var marks = Marks() { didSet { derived = nil } }
+    /// Why the marks couldn't be read or saved, for the popover.
+    @Published private(set) var marksProblem: String?
+    /// marks.json is there but can't be read: nothing may change it.
+    @Published private(set) var marksUnreadable = false
+    /// The signed-in account's stretches of holding back.
+    var heldBack: [HeldBack] { accountViews.heldBack }
 
     /// Claude Code activity while the signed-in account was signed in (the logs don't say whose it was).
     var accountLogWeights: [UsageWeight] {
@@ -368,8 +408,8 @@ final class UsageModel: ObservableObject {
 
     /// The history split by account and the numbers made ready, kept until one of the things they come
     /// from changes (each clears `derived`), so they never lag behind and a fetch works them out once.
-    private var derived: (reading: AccountReading, others: [OtherAccount])?
-    private var accountViews: (reading: AccountReading, others: [OtherAccount]) {
+    private var derived: (reading: AccountReading, others: [OtherAccount], heldBack: [HeldBack])?
+    private var accountViews: (reading: AccountReading, others: [OtherAccount], heldBack: [HeldBack]) {
         if let derived { return derived }
         let reading = AccountReading(numbers, history: history, log: accountLog, seenReset: seenReset)
         var others: [OtherAccount] = []
@@ -378,11 +418,14 @@ final class UsageModel: ObservableObject {
             others = accountLog.accounts.filter { $0.account != me }.compactMap { a in
                 let h = history.history(for: a.account, in: accountLog)
                 guard let snap = accountLog.snapshot(for: a.account, history: h, currency: currency) else { return nil }
-                return OtherAccount(id: a.account, name: a.name, kind: a.kind, lastSeen: snap.capturedAt, history: h, snapshot: snap)
+                return OtherAccount(id: a.account, name: a.name, kind: a.kind, lastSeen: snap.capturedAt, history: h, snapshot: snap,
+                                    heldBack: h.heldBack(marks.marks(for: a.account, in: accountLog)))
             }
         }
-        derived = (reading, others)
-        return (reading, others)
+        let me = accountLog.current.map { accountLog.owner($0.account) }
+        let views = (reading: reading, others: others, heldBack: reading.history.heldBack(marks.marks(for: me, in: accountLog)))
+        derived = views
+        return views
     }
     /// Claude Code activity on this Mac, for estimating stretches of the budget with no recorded history.
     @Published private(set) var logWeights: [UsageWeight] = []
@@ -401,8 +444,10 @@ final class UsageModel: ObservableObject {
 
     init(preview: UsageSnapshot? = nil, problem: String? = nil, saved: Bool = false, signedOut previewSignedOut: Bool = false,
          history previewHistory: UsageHistory? = nil, logWeights previewLogs: [UsageWeight]? = nil,
-         accounts previewAccounts: AccountLog? = nil, seenReset previewSeenReset: Date? = nil) {
+         accounts previewAccounts: AccountLog? = nil, seenReset previewSeenReset: Date? = nil,
+         marks previewMarks: Marks = Marks()) {
         if let preview {
+            marks = previewMarks
             numbers = preview; seenReset = previewSeenReset; oauthProblem = problem; showingSaved = saved; signedOut = previewSignedOut
             if let previewHistory {
                 history = previewHistory; logWeights = previewLogs ?? []
@@ -417,6 +462,7 @@ final class UsageModel: ObservableObject {
         history = UsageHistory.load()
         accountLog = AccountLog.load() ?? AccountLog()
         persistsHistory = true
+        reloadMarks()
         SignInNotifier.shared.start(model: self)
         seenReset = UserDefaults.standard.object(forKey: Self.seenResetKey) as? Date
         // The last good numbers, until the first fetch succeeds; the footer says how old they are.
@@ -645,6 +691,39 @@ final class UsageModel: ObservableObject {
         }
     }
 
+    /// Reads the marks again (at launch and when their popover opens).
+    func reloadMarks() {
+        guard persistsHistory else { return }
+        do {
+            let read = try Marks.load()
+            if read != marks { marks = read }
+            (marksUnreadable, marksProblem) = (false, nil)
+        } catch { noteUnreadableMarks(error) }
+    }
+
+    /// Changes the marks in their file, and shows them once saved. Samples only change them in memory.
+    private func changeMarks(_ body: (inout Marks) -> Void) -> Bool {
+        guard persistsHistory else { body(&marks); return true }
+        do {
+            marks = try Marks.change(body)
+            (marksUnreadable, marksProblem) = (false, nil)
+            return true
+        } catch is DecodingError {
+            reloadMarks()
+        } catch {
+            NSLog("UsageMeter: marks save failed: \(error.localizedDescription)")
+            marksProblem = "Couldn't save the mark: \(error.localizedDescription)"
+        }
+        return false
+    }
+
+    private func noteUnreadableMarks(_ error: Error) {
+        NSLog("UsageMeter: marks can't be read: \(error.localizedDescription)")
+        marksUnreadable = true
+        marksProblem = "marks.json (in Application Support/UsageMeter) can't be read, so marks can't be changed. "
+            + "Repair it or move it away, then open this again."
+    }
+
     private static let saveQueue = DispatchQueue(label: "UsageMeter.history", qos: .utility)
 
     /// The budget period a snapshot's $ window covers, if it has one.
@@ -756,6 +835,48 @@ extension UsageModel {
         }
         return worst
     }
+}
+
+// MARK: Marks for holding back
+
+extension UsageModel {
+    /// The mark running now, for the signed-in account.
+    func runningMark(now: Date = Date()) -> Mark? {
+        heldBack.last.flatMap { $0.isRunning(at: now) ? $0.parts.last?.mark : nil }
+    }
+
+    /// For the list: the week's % at a mark, whether a Back to normal has nothing to end, and the account it
+    /// belongs to when that isn't the signed-in one.
+    func markInfo(_ m: Mark) -> (percent: Double?, endsNothing: Bool, account: String?) {
+        let owner = accountLog.owner(at: m.at)
+        let other = otherAccounts.first { $0.id == owner }
+        let held = other?.heldBack ?? heldBack
+        return ((other?.history ?? reading.history).weekPercent(at: m.at),
+                m.kind == .backToNormal && !held.contains { $0.end == m.at }, other.map(HistoryChart.name))
+    }
+
+    /// The marks and the resets that ended their weeks, newest first.
+    func markRows() -> [MarkRow] {
+        let me = accountLog.current.map { accountLog.owner($0.account) }
+        var rows = marks.all.map(MarkRow.mark)
+        rows += reading.history.markResets(marks.marks(for: me, in: accountLog)).map { .reset($0, account: nil) }
+        for other in otherAccounts {
+            rows += other.history.markResets(marks.marks(for: other.id, in: accountLog)).map { .reset($0, account: HistoryChart.name(other)) }
+        }
+        // At the same time the mark is the newer one: it belongs to the new week.
+        return rows.sorted { $0.at == $1.at ? $0.isMark && !$1.isMark : $0.at > $1.at }
+    }
+
+    @discardableResult func markNow(_ kind: HoldKind) -> Bool { putMark(Mark(kind: kind, at: Date())) }
+
+    /// Adds or replaces a mark, never in the future. False when it couldn't be saved.
+    func putMark(_ mark: Mark) -> Bool {
+        var m = mark
+        m.at = min(m.at, Date())
+        return changeMarks { $0.put(m) }
+    }
+
+    func removeMark(_ id: UUID) -> Bool { changeMarks { $0.remove(id) } }
 }
 
 extension UsageWindow: Identifiable {

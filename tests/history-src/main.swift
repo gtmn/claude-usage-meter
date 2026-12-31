@@ -376,13 +376,13 @@ while tt < at("2026-11-21 08:00") {
   if tt > at("2026-11-20 20:00") { pro.append(HistoryPoint(t: tt, key: "seven_day_fable", percent: 5)) }
   tt += 600
 }
-let log2 = AccountLog.starting(history: UsageHistory(points: pro), account: me!, kind: .limits, now: at("2026-11-21 08:00"))
+let twoAccounts = AccountLog.starting(history: UsageHistory(points: pro), account: me!, kind: .limits, now: at("2026-11-21 08:00"))
 check("no kind change: the whole history is the current account's",
-      log2.periods.count == 1 && log2.periods[0].since == at("2026-11-20 08:00"))
+      twoAccounts.periods.count == 1 && twoAccounts.periods[0].since == at("2026-11-20 08:00"))
 check("empty history: starts now", AccountLog.starting(history: UsageHistory(), account: me!, kind: nil, now: at("2026-11-21 08:00")).periods.first?.since == at("2026-11-21 08:00"))
 
 // Switching back and forth, then carrying one over.
-var log3 = log2
+var log3 = twoAccounts
 check("same account: no switch", log3.observe(me!, kind: .limits, at: at("2026-11-21 09:00")) == nil && log3.periods.count == 1)
 check("another account: a switch, naming the one before", log3.observe(other, kind: .budget, at: at("2026-11-22 09:00"))?.account == me!.id)
 _ = log3.observe(me!, kind: .limits, at: at("2026-11-23 09:00"))
@@ -595,6 +595,103 @@ check("…not known once the limit is another one", spent(1435, 71.75).left(of: 
 check("…nothing once used up, also over the limit", spent(2600, 100).left(of: 200) == 0)
 check("…with a % the server rounded up", spent(1240, 25).left(of: 5000) == 3760)
 check("…not known without an amount or a limit", spent(nil, 50).left(of: 2000) == nil && spent(5, 50).left(of: 0) == nil)
+
+// Marks for holding back before the weekly limit. The week: an early reset on Fri 25 Dec (45% to 0%), 85% on
+// Mon 28 Dec 09:00, 98% on Tue 08:00, 99% from Tue afternoon, reset on Thu 31 Dec 05:00.
+func week(_ until: String, reset: Bool = true) -> UsageHistory {
+  let corners: [(String, Double)] = [("2026-12-24 05:10", 0), ("2026-12-25 08:50", 45), ("2026-12-25 09:00", 0), ("2026-12-28 09:00", 85),
+                                     ("2026-12-29 08:00", 98), ("2026-12-29 13:00", 99), ("2026-12-31 04:50", 99)]
+  var pts: [HistoryPoint] = []
+  for (a, b) in zip(corners, corners.dropFirst()) {
+    let from = at(a.0), length = at(b.0).timeIntervalSince(from)
+    for s in stride(from: 0, to: length, by: 600) {
+      pts.append(HistoryPoint(t: from.addingTimeInterval(s), key: "seven_day", percent: b.1 < a.1 ? a.1 : a.1 + (b.1 - a.1) * s / length))
+    }
+  }
+  pts.append(HistoryPoint(t: at("2026-12-31 04:50"), key: "seven_day", percent: 99))
+  if reset { pts.append(HistoryPoint(t: at("2026-12-31 05:00"), key: "seven_day", percent: 0)) }
+  return UsageHistory(points: pts.filter { $0.t.isAtOrBefore(at(until)) })
+}
+func mark(_ kind: HoldKind, _ t: String, _ note: String? = nil) -> Mark { Mark(kind: kind, at: at(t), note: note) }
+func text(_ held: HeldBack, _ h: UsageHistory, ranOut: Bool = false, now: String = "2026-12-31 12:00") -> [String] {
+  heldBackLines(held, in: h, ranOut: ranOut, now: at(now), timeZone: cal.timeZone)
+}
+let done = week("2026-12-31 05:00")
+let easing = mark(.easingOff, "2026-12-28 09:00", "Sunday already looked tight"), sparing = mark(.onlySparingly, "2026-12-29 08:00")
+let both = done.heldBack([easing, sparing])
+check("marks: both make one stretch that ends at the recorded reset", both.count == 1 && both.first?.end == at("2026-12-31 05:00"))
+check("…easing off until only sparingly, that until the reset", both.first?.parts.map(\.mark) == [easing, sparing]
+      && both.first?.parts.map(\.to) == [at("2026-12-29 08:00"), at("2026-12-31 05:00")])
+check("…summed up with the history's percentages", both.first.map { text($0, done) }
+      == ["eased off Mon at 85%, sparingly from Tue at 98%", "never hit 100% · held back for 2.8 days"])
+check("…without \"never hit 100%\" when the period ran out", both.first.map { text($0, done, ranOut: true).last } == "held back for 2.8 days")
+let going = week("2026-12-30 09:00"), goingHeld = going.heldBack([easing, sparing])
+check("marks: no end before the reset", goingHeld.count == 1 && goingHeld[0].end == nil && goingHeld[0].isRunning(at: at("2026-12-30 09:00"))
+      && goingHeld[0].until(at("2026-12-30 09:00")) == at("2026-12-30 09:00"))
+check("…and says so far", goingHeld.first.map { text($0, going, now: "2026-12-30 09:00").last } == "not at 100% yet · held back for 2 days so far")
+check("marks: only easing off", done.heldBack([easing]).first.map { text($0, done).first } == "eased off Mon at 85%")
+check("marks: only sparingly", done.heldBack([sparing]).first.map { text($0, done) }
+      == ["only sparingly from Tue at 98%", "never hit 100% · held back for 1.9 days"])
+let lighter = done.heldBack([sparing, mark(.easingOff, "2026-12-30 08:00")])
+check("marks: easing off after only sparingly is a lighter part of the same stretch", lighter.count == 1
+      && lighter[0].parts.map(\.mark.kind) == [.onlySparingly, .easingOff])
+check("…told in the order it happened", lighter.first.map { text($0, done).first } == "only sparingly from Tue at 98%, eased off Wed at 99%")
+let beforeEarly = mark(.easingOff, "2026-12-24 20:00")
+let split = done.heldBack([beforeEarly, easing])
+check("marks: an early reset ends them", split.count == 2 && split[0].end == at("2026-12-25 09:00") && split[1].start == easing.at)
+let normal = mark(.backToNormal, "2026-12-30 09:00")
+let ended = done.heldBack([easing, sparing, normal])
+check("marks: back to normal ends them", ended.count == 1 && ended[0].end == normal.at && ended[0].parts.last?.to == normal.at)
+check("…and with nothing to end it makes no stretch", done.heldBack([normal]).isEmpty && done.heldBack([easing, sparing, normal, mark(.backToNormal, "2026-12-30 10:00")]) == ended)
+check("marks: again after back to normal is a new stretch", done.heldBack([easing, normal, mark(.onlySparingly, "2026-12-30 12:00")]).count == 2)
+check("marks: one at the reset itself belongs to the new week", done.heldBack([mark(.easingOff, "2026-12-31 05:00")]).first?.end == nil)
+let noReset = week("2026-12-31 04:50", reset: false)
+check("marks: the list shows the reset that ended each marked week", done.markResets([easing, beforeEarly, sparing])
+      == [at("2026-12-25 09:00"), at("2026-12-31 05:00")])
+check("…but not one whose week had no mark", done.markResets([beforeEarly]) == [at("2026-12-25 09:00")])
+check("…also after back to normal", done.markResets([easing, normal]) == [at("2026-12-31 05:00")])
+check("…one at a mark's own time comes before it", done.markResets([easing, mark(.easingOff, "2026-12-31 05:00")]) == [at("2026-12-31 05:00")])
+check("…none before the first mark, without marks, or when none was recorded", done.markResets([mark(.easingOff, "2026-12-31 05:00")]).isEmpty
+      && done.markResets([]).isEmpty && noReset.markResets([easing]).isEmpty)
+check("marks: without a recorded reset they end after 7 days", noReset.heldBack([easing]).first.map {
+  $0.end == nil && $0.until(at("2027-01-20 09:00")) == at("2027-01-04 09:00") && !$0.isRunning(at: at("2027-01-04 09:00")) } == true)
+check("…and a later mark is a new stretch", noReset.heldBack([easing, mark(.onlySparingly, "2027-01-10 09:00")]).map(\.start) == [easing.at, at("2027-01-10 09:00")])
+check("…the first one ending after its 7 days", noReset.heldBack([easing, mark(.onlySparingly, "2027-01-10 09:00")]).first?.until(at("2027-01-20 09:00")) == at("2027-01-04 09:00"))
+check("marks: no percentage without points near it", UsageHistory().heldBack([easing]).first.map { text($0, UsageHistory(), now: "2026-12-29 09:00").first } == "eased off Mon"
+      && noReset.weekPercent(at: at("2027-01-02 09:00")) == nil && done.weekPercent(at: at("2026-12-20 09:00")) == nil)
+check("…the last point before it when there is one", done.weekPercent(at: at("2026-12-29 13:05")) == 99)
+
+var marksLog = AccountLog(periods: [AccountPeriod(account: "a", name: nil, since: at("2026-12-01 00:00"), kind: .limits),
+                                AccountPeriod(account: "b", name: nil, since: at("2026-12-29 00:00"), kind: .limits)])
+var marks = Marks()
+marks.put(sparing); marks.put(easing)
+check("marks: a backdated one sorts into place", marks.all == [easing, sparing] && done.heldBack(marks.all) == both)
+check("marks: each belongs to the account signed in at its time", marks.marks(for: "a", in: marksLog) == [easing] && marks.marks(for: "b", in: marksLog) == [sparing])
+marksLog.carryOver("a", into: "b")
+check("…carried over with the history", marks.marks(for: "b", in: marksLog) == [easing, sparing] && marks.marks(for: "a", in: marksLog).isEmpty)
+marksLog.separate("a")
+check("…and separated again", marks.marks(for: "a", in: marksLog) == [easing])
+check("marks: before accounts are known they're all shown", marks.marks(for: nil, in: AccountLog()) == [easing, sparing])
+var edited = easing; edited.kind = .onlySparingly; edited.at = at("2026-12-28 10:00"); edited.note = "  "
+marks.put(edited)
+check("marks: edited in place, a blank note is none", marks.all.count == 2 && marks.all.first?.kind == .onlySparingly && marks.all.first?.note == nil && marks.all.first?.id == easing.id)
+marks.remove(easing.id)
+check("marks: deleted", marks.all == [sparing])
+
+let marksDir = FileManager.default.temporaryDirectory.appendingPathComponent("marks-test-\(UUID().uuidString)")
+let marksFile = marksDir.appendingPathComponent("marks.json")
+check("marks: no file yet is no marks", (try? Marks.load(from: marksFile)) == Marks())
+marks.put(easing)
+check("marks: saved and loaded", (try? marks.save(to: marksFile)) != nil && (try? Marks.load(from: marksFile)) == marks)
+for broken in ["[{\"id\":", "[{\"id\":\"\(UUID().uuidString)\",\"kind\":\"later\",\"at\":1}]", ""] {
+  try? Data(broken.utf8).write(to: marksFile)
+  check("marks: an unreadable file is an error, not no marks", (try? Marks.load(from: marksFile)) == nil)
+  check("…a change is refused and leaves it as it was", (try? Marks.change(at: marksFile) { $0.put(easing) }) == nil && (try? Data(contentsOf: marksFile)) == Data(broken.utf8))
+}
+try? FileManager.default.removeItem(at: marksFile)
+_ = try? Marks.change(at: marksFile) { $0.put(easing) }
+check("marks: a change starts from the file, not from what was loaded", (try? Marks.change(at: marksFile) { $0.put(sparing) })?.all == [easing, sparing])
+try? FileManager.default.removeItem(at: marksDir)
 
 print(failures == 0 ? "history: all passed" : "history: \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -123,6 +123,21 @@ the settings, how the app gets its data, installing, and the command-line reader
     up to a whole 5 hours. Hover for when it was hit and how long it was blocked until the session
     reset ("at least" when the Mac was asleep around the reset, or for history older than 60 days,
     which keeps one point per hour).
+  - **Holding back from the weekly limit** (Pro/Max): a week can be over before it reaches 100%, because
+    you see the limit coming and use Claude less. The flag beside *Week · all models* marks that:
+    **Easing off** when you start to use it less, **Only sparingly** when you hardly use it, each with or
+    without the other. **Back to normal** ends it; otherwise the next weekly reset does (after 7 days at
+    the latest, when no reset was recorded). While a mark runs, a line under the week's bar says so.
+    - *Add an earlier one…* sets a mark for a time that has passed, with a note if you like; **Edit**
+      changes or deletes one. The list also shows the weekly reset that ended each week with a mark in it,
+      with day and time.
+    - The graph shades the time in grey, light from Easing off and stronger from Only sparingly. Hover
+      over it for the mark and its note; in the long view the hover sums the week up: "eased off Mon at
+      85%, sparingly from Tue at 98%", "never hit 100% · held back for 2.8 days". The shading goes with
+      the 7 d line.
+    - Marks only record what happened: projections, pace and colours stay as they are. They're kept in
+      `marks.json` next to the history and belong to the account signed in at their time. If that file
+      can't be read, the popover says so and the app leaves it alone.
   - **Several accounts**: each Claude account keeps its own history. When you sign in to another
     one, the popup says whose the history before was. **Carry it over** if you moved to the new
     account for good, so the earlier history shows as the new account's; **Keep separate** if you
@@ -454,7 +469,7 @@ copy: turn off **Open at login** in its settings, quit it and move `UsageMeter.a
 Either way, what the app wrote stays behind until you remove it:
 
 ```bash
-rm -r ~/Library/Application\ Support/UsageMeter   # history.json, accounts.json, last-usage.json, sign-in.command
+rm -r ~/Library/Application\ Support/UsageMeter   # history.json, accounts.json, marks.json, last-usage.json, sign-in.command
 rm ~/Library/Logs/UsageMeter.log
 defaults delete local.usagemeter.UsageMeter      # its settings
 ```

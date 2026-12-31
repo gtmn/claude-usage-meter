@@ -279,15 +279,15 @@ private struct ChartPlan {
 
     /// The signed-in account's own charts.
     func own() -> [ChartItem] {
-        charts(snapshot, history: model.reading.history, logWeights: model.accountLogWeights, now: now, frozen: false, id: "me")
+        charts(snapshot, history: model.reading.history, held: model.heldBack, logWeights: model.accountLogWeights, now: now, frozen: false, id: "me")
     }
 
     /// Another account's, as when last seen: no projection, no log estimates.
     func charts(of a: UsageModel.OtherAccount) -> [ChartItem] {
-        charts(a.snapshot, history: a.history, logWeights: [], now: a.lastSeen, frozen: true, id: a.id)
+        charts(a.snapshot, history: a.history, held: a.heldBack, logWeights: [], now: a.lastSeen, frozen: true, id: a.id)
     }
 
-    private func charts(_ s: UsageSnapshot, history: UsageHistory, logWeights: [UsageWeight], now: Date, frozen: Bool,
+    private func charts(_ s: UsageSnapshot, history: UsageHistory, held: [HeldBack], logWeights: [UsageWeight], now: Date, frozen: Bool,
                         id: String) -> [ChartItem] {
         if s.isBudgetOnly, let w = s.window("extra_usage"), w.spend != nil {
             return [ChartItem(id: id + "-money", kind: .budget(BudgetHistoryChart(window: w, history: history, logWeights: logWeights, now: now, frozen: frozen)))]
@@ -298,7 +298,7 @@ private struct ChartPlan {
         var out = !drawsLimits(s, extra: extraLine) ? [] : [ChartItem(id: id + "-limits", kind: .limits(LimitsHistoryChart(
             history: history, week: s.window("seven_day"), session: s.window("five_hour"), extra: extraLine,
             extraOff: extra.together && extraLine == nil ? s.extraUsage : nil, extraView: extra, now: now,
-            models: Self.models(s), modelWeek: Self.modelWeek(s), frozen: frozen)))]
+            models: Self.models(s), modelWeek: Self.modelWeek(s), held: held, frozen: frozen)))]
         // Separate: its own $ chart. No log estimates: most Claude Code activity is covered by the
         // plan, and the logs can't tell which part was paid extra.
         if extraLine == nil, let w = shownExtra(s) {
@@ -347,13 +347,13 @@ private struct ChartPlan {
                 mine.append(ChartItem(id: "me-limits", kind: .limits(LimitsHistoryChart(
                     history: model.reading.history, week: s.window("seven_day"), session: s.window("five_hour"),
                     extra: myLine, extraOff: extra.together && myLine == nil ? s.extraUsage : nil, extraView: extra, now: now,
-                    models: Self.models(s), modelWeek: Self.modelWeek(s), others: weeklyOverlays + budgetOverlays,
+                    models: Self.models(s), modelWeek: Self.modelWeek(s), held: model.heldBack, others: weeklyOverlays + budgetOverlays,
                     name: myName))))
             }
         } else if let first = weekly.first, weekly.contains(where: { drawsLimits($0.snapshot, extra: nil) }) {
             lead(first, "limits", .limits(LimitsHistoryChart(
                 history: first.history, week: first.snapshot.window("seven_day"), session: first.snapshot.window("five_hour"),
-                now: first.lastSeen, modelWeek: Self.modelWeek(first.snapshot), frozen: true, others: Array(weeklyOverlays.dropFirst()), name: HistoryChart.name(first))))
+                now: first.lastSeen, modelWeek: Self.modelWeek(first.snapshot), held: first.heldBack, frozen: true, others: Array(weeklyOverlays.dropFirst()), name: HistoryChart.name(first))))
         }
         // The signed-in account's extra usage, after its limits: with the budgets in its currency
         // when there are any (each its own line, named as extra usage or budget), else on its own.
@@ -567,6 +567,12 @@ enum ChartInk {
     static func estimated(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0x5c / 255, green: 0x6c / 255, blue: 0x80 / 255)
                         : Color(red: 0x83 / 255, green: 0x94 / 255, blue: 0xa9 / 255)
+    }
+    /// Behind the lines while the weekly limit held you back (`HeldBack`): neutral, so the lines and the
+    /// orange hits keep their colours. As strong as the week's blue line allows at 3:1 against it.
+    static func held(_ kind: HoldKind, _ scheme: ColorScheme) -> Color {
+        let strong = scheme == .dark ? 0.14 : 0.15
+        return Color.primary.opacity(kind == .easingOff ? strong * 0.4 : strong)
     }
     /// Reference marks (budget line, hover rule): neutral, not a series.
     static let muted = Color.primary.opacity(0.42)
@@ -919,6 +925,10 @@ private struct PeriodLine: View {
     let accessibility: String
     /// Times the 5 h session hit its limit: orange ticks along the bottom, counted per period.
     var hits: [LimitHit] = []
+    /// When the weekly limit held you back, shaded, up to `now`; summed up in its week's hover from `history`.
+    var held: [HeldBack] = []
+    var history = UsageHistory()
+    var now = Date()
     /// Other accounts over the same periods: an ochre line each, with what each of their periods
     /// reached labelled at its peak.
     var others: [(name: String, points: [(t: Date, value: Double)], peaks: [(t: Date, value: Double)])] = []
@@ -953,6 +963,7 @@ private struct PeriodLine: View {
         VStack(alignment: .leading, spacing: 2) {
         if !others.isEmpty { AccountLegend(main: name, others: others.map(\.name)) }
         Chart {
+            heldShading(held, from: domainStart, to: min(domainEnd, now), now: now, top: top, scheme: scheme)
             ForEach(Array(otherLines.enumerated()), id: \.offset) { i, o in
                 ForEach(o.gaps) { g in
                     LineMark(x: .value("Time", g.from.t), y: .value("Used", g.from.value), series: .value("Run", "other-\(i)-gap-\(g.id)"))
@@ -1021,7 +1032,7 @@ private struct PeriodLine: View {
                                 overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         Tooltip(lines: [tooltipTime.string(from: h)] + rows.compactMap { n, v in v.map { "\(n): \(format($0))" } }
                                 + (Self.nearHit(hits, at: h).map(hitLines) ?? [])
-                                + [Self.periodNote(frame, hits: hits, at: h).first].compactMap { $0 })
+                                + [Self.periodNote(frame, hits: hits, at: h).first].compactMap { $0 } + heldNote(frame, at: h))
                     }
             } else if let h = active, let p = line.last(where: { $0.t == h }) {
                 let leftHalf = h < domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2)
@@ -1029,7 +1040,7 @@ private struct PeriodLine: View {
                     .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         Tooltip(lines: [tooltipTime.string(from: h), format(p.value)] + (Self.nearHit(hits, at: h).map(hitLines) ?? [])
-                                + Self.periodNote(periods, hits: hits, at: h))
+                                + Self.periodNote(periods, hits: hits, at: h) + heldNote(periods, at: h))
                     }
                 PointMark(x: .value("Time", h), y: .value("Used", p.value)).foregroundStyle(tint).symbolSize(36)
             }
@@ -1051,8 +1062,17 @@ private struct PeriodLine: View {
         .modifier(HoverLayer(times: times, hovered: $hovered))
         .padding(.top, hits.isEmpty ? 14 : 24)   // room for the end labels (and hit counts) at the top
         .frame(height: hits.isEmpty ? 124 : 134)
-        .accessibilityLabel(accessibility + (others.isEmpty ? "" : ", a line per account"))
+        .accessibilityLabel(accessibility + (others.isEmpty ? "" : ", a line per account")
+                            + (held.contains { domainStart < $0.until(now) && $0.start < domainEnd } ? ", shaded while held back" : ""))
         }
+    }
+
+    /// The stretches of holding back that began in the hovered week, summed up.
+    private func heldNote(_ frame: [PeriodSummary], at t: Date) -> [String] {
+        guard let p = frame.first(where: { $0.start.isAtOrBefore(t) && t < $0.end }) else { return [] }
+        let ranOut = (periods.first { $0.start == p.start } ?? p).ranOutAt != nil
+        return held.filter { p.start.isAtOrBefore($0.start) && $0.start < p.end }
+            .flatMap { heldBackLines($0, in: history, ranOut: ranOut, now: now) }
     }
 
     /// A hit's tick, as a share of the chart's height: taller the longer it blocked the session, from
@@ -1087,6 +1107,18 @@ private struct PeriodLine: View {
             lines.append("5h limit hit \(hits.count)× · blocked \(blockedText(sum)) in all")
         }
         return lines
+    }
+}
+
+/// The time held back from the weekly limit, behind the lines: light from Easing off, stronger from Only sparingly.
+@ChartContentBuilder
+private func heldShading(_ held: [HeldBack], from: Date, to: Date, now: Date, top: Double, scheme: ColorScheme) -> some ChartContent {
+    let spans = held.flatMap { h in
+        h.parts.map { (kind: $0.mark.kind, from: max($0.mark.at, from), to: min($0.to ?? h.until(now), to)) }
+    }.filter { $0.from < $0.to }
+    ForEach(Array(spans.enumerated()), id: \.offset) { _, s in
+        RectangleMark(xStart: .value("Time", s.from), xEnd: .value("Time", s.to), yStart: .value("Used", 0), yEnd: .value("Used", top))
+            .foregroundStyle(ChartInk.held(s.kind, scheme))
     }
 }
 
@@ -1947,7 +1979,7 @@ struct LimitsHistoryChart: View, Equatable {
     static func == (a: Self, b: Self) -> Bool {
         a.now == b.now && a.week == b.week && a.session == b.session && a.extra == b.extra && a.extraView == b.extraView
             && a.models == b.models && a.modelWeek == b.modelWeek && a.frozen == b.frozen && a.name == b.name
-            && a.others == b.others && a.history == b.history && a.extraOff == b.extraOff
+            && a.others == b.others && a.history == b.history && a.extraOff == b.extraOff && a.held == b.held
     }
 
     let history: UsageHistory
@@ -1987,6 +2019,8 @@ struct LimitsHistoryChart: View, Equatable {
     }
     /// The first of them, whose reset sets the week without a 7 d one (an Enterprise seat with Fable).
     var modelWeek: UsageWindow? = nil
+    /// When the weekly limit held this account back: shaded behind the 7 d line, and gone with it.
+    var held: [HeldBack] = []
     /// An account that isn't signed in, as when last seen: no projection.
     var frozen = false
     /// Other accounts' lines: thinner and lighter, named in the legend and hover.
@@ -2184,7 +2218,9 @@ struct LimitsHistoryChart: View, Equatable {
             // near the right edge they'd need a margin or land on the lines. The rows above and the
             // hover give the same numbers.
             let endsNearEdge = Self.endsNearEdge(series.map(\.1), start: start, end: end)
+            let held = week != nil && draws(.week) ? self.held : []
             Chart {
+                heldShading(held, from: start, to: seriesEnd, now: now, top: 100, scheme: scheme)
                 ForEach(resets, id: \.self) { r in
                     RuleMark(x: .value("Reset", r)).foregroundStyle(ChartInk.muted)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
@@ -2216,7 +2252,7 @@ struct LimitsHistoryChart: View, Equatable {
                     // Along the dashed lines: each projection's number there, with its colour.
                     projectionHover(at: h, (projection.map { [($0, projectionColor)] } ?? []) + besides, domain: (start, end))
                 } else if let h = active {
-                    hoverMarks(at: h, series: series, hits: hits, domain: (start, end))
+                    hoverMarks(at: h, series: series, hits: hits, held: held, domain: (start, end))
                 }
             }
             .chartXScale(domain: start...end)
@@ -2229,7 +2265,8 @@ struct LimitsHistoryChart: View, Equatable {
             .modifier(HoverLayer(times: times, future: future, hovered: $hovered))
             .padding(.top, projection == nil ? 6 : 14)   // room for the projection label above 100%
             .frame(height: projection == nil ? 110 : 118)
-            .accessibilityLabel(label + (projection.map { ", projected \($0.endLabel)" } ?? ""))
+            .accessibilityLabel(label + (projection.map { ", projected \($0.endLabel)" } ?? "")
+                                + (held.contains { start < $0.until(now) && $0.start < seriesEnd } ? ", shaded while held back" : ""))
         }
     }
 
@@ -2327,7 +2364,7 @@ struct LimitsHistoryChart: View, Equatable {
     /// Beside the rule, on the side with more room, so it never covers the hovered points (above them
     /// there's no room: the lines reach the top of the chart).
     @ChartContentBuilder
-    private func hoverMarks(at h: Date, series: [(Line, [ChartPoint])], hits: [LimitHit], domain: (start: Date, end: Date)) -> some ChartContent {
+    private func hoverMarks(at h: Date, series: [(Line, [ChartPoint])], hits: [LimitHit], held: [HeldBack], domain: (start: Date, end: Date)) -> some ChartContent {
         let leftHalf = h < domain.start.addingTimeInterval(domain.end.timeIntervalSince(domain.start) / 2)
         // Extra usage on two rows: its value, then the money used and left. Each line's first row
         // gets its colour as a swatch.
@@ -2348,7 +2385,7 @@ struct LimitsHistoryChart: View, Equatable {
         RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
             .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
                         overflowResolution: .init(x: .disabled, y: .fit(to: .chart))) {
-                Tooltip(lines: [tooltipTime.string(from: h)] + rows + (Self.hit(hits, at: h).map(hitLines) ?? []), swatches: swatches)
+                Tooltip(lines: [tooltipTime.string(from: h)] + rows + (Self.hit(hits, at: h).map(hitLines) ?? []) + heldLines(held, at: h), swatches: swatches)
             }
         ForEach(series, id: \.0.key) { l, pts in
             if let p = nearest(pts, to: h) {
@@ -2358,6 +2395,15 @@ struct LimitsHistoryChart: View, Equatable {
                         .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5)) }
             }
         }
+    }
+
+    /// The mark a hover time falls under, and its note.
+    private func heldLines(_ held: [HeldBack], at t: Date) -> [String] {
+        guard let m = held.lazy.compactMap({ $0.part(at: t, now: now) }).last?.mark else { return [] }
+        let f = DateFormatter(); f.locale = HumanTime.en; f.dateFormat = "EEE HH:mm"
+        // One line, as wide as the tooltip has room for; the whole note is in the marks' list.
+        let note = m.note.map { $0.count > 36 ? String($0.prefix(35)) + "…" : $0 }
+        return ["\(m.kind.name) since \(f.string(from: m.at))"] + (note.map { [$0] } ?? [])
     }
 
     /// What the chart shows, for its accessibility label.
@@ -2458,6 +2504,7 @@ struct LimitsHistoryChart: View, Equatable {
                            top: 100, format: { "\(Int($0.rounded()))%" }, reached: { $0.peak },
                            accessibility: "\(w.key != "seven_day" ? "The model's weekly limit" : "The weekly limit") over the last \(page.count) weeks, with each reset marked",
                            hits: draws(.session) ? history.limitHits(from: from, to: to) : [],
+                           held: w.key == "seven_day" ? held : [], history: history, now: now,
                            others: lines, name: name ?? "This account", color: w.key != "seven_day" ? ChartInk.series3(scheme) : nil)
             }
         }

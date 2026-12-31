@@ -69,6 +69,10 @@ rm -f $S/*.label.png
 
 Every render also writes `<name>.label.png`, the menu bar item enlarged 6 times, for checking details.
 
+`marks` renders a sample week held back from, with its marks (add `overview`, `hover=0.95` or `light`);
+`markslist` renders only their popover's content, `markedit` the same with one being edited. `--sample marks`
+runs the app with them, changing marks in memory only.
+
 Renders never read or change your own settings: they use the arguments, in a throwaway store.
 
 `scene` draws the whole popup opened under the item on a plain menu bar (the README's first image).
