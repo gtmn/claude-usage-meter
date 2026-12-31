@@ -959,6 +959,7 @@ private struct PeriodLine: View {
         // Reset dates on the axis; every second one when there are many.
         let every = resets.count > 6 ? 2 : 1
         let axisDates = resets.enumerated().filter { (resets.count - 1 - $0.offset) % every == 0 }.map(\.element)
+        let hover = active.flatMap { hoverText(at: $0, line: line, others: otherLines.map { (name: $0.name, line: $0.line) }, frame: frame) }
 
         VStack(alignment: .leading, spacing: 2) {
         if !others.isEmpty { AccountLegend(main: name, others: others.map(\.name)) }
@@ -1022,27 +1023,8 @@ private struct PeriodLine: View {
                         }
                     }
             }
-            if let h = active, !others.isEmpty {
-                let leftHalf = h < domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2)
-                let mine = value(at: h, in: line.map { (t: $0.t, value: $0.value) })
-                let rows = [(name ?? "This account", mine)]
-                    + otherLines.map { o in (o.name, value(at: h, in: o.line.map { (t: $0.t, value: $0.value) })) }
-                RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        Tooltip(lines: [tooltipTime.string(from: h)] + rows.compactMap { n, v in v.map { "\(n): \(format($0))" } }
-                                + (Self.nearHit(hits, at: h).map(hitLines) ?? [])
-                                + [Self.periodNote(frame, hits: hits, at: h).first].compactMap { $0 } + heldNote(frame, at: h))
-                    }
-            } else if let h = active, let p = line.last(where: { $0.t == h }) {
-                let leftHalf = h < domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2)
-                RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        Tooltip(lines: [tooltipTime.string(from: h), format(p.value)] + (Self.nearHit(hits, at: h).map(hitLines) ?? [])
-                                + Self.periodNote(periods, hits: hits, at: h) + heldNote(periods, at: h))
-                    }
-                PointMark(x: .value("Time", h), y: .value("Used", p.value)).foregroundStyle(tint).symbolSize(36)
+            if let h = active, let hover {
+                hoverMarks(at: h, hover, leftHalf: h < domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2), tint: tint)
             }
         }
         .chartXScale(domain: domainStart...domainEnd)
@@ -1064,6 +1046,44 @@ private struct PeriodLine: View {
         .frame(height: hits.isEmpty ? 124 : 134)
         .accessibilityLabel(accessibility + (others.isEmpty ? "" : ", a line per account")
                             + (held.contains { domainStart < $0.until(now) && $0.start < domainEnd } ? ", shaded while held back" : ""))
+        }
+    }
+
+    // The hover is put together outside the chart, a list at a time: as sums of lists inside the chart, it took
+    // GitHub's older compiler too long to type-check.
+
+    /// The tooltip's lines at `h`, and the value to put a dot on (none with several accounts' lines).
+    private func hoverText(at h: Date, line: [ChartPoint], others: [(name: String, line: [ChartPoint])],
+                           frame: [PeriodSummary]) -> (lines: [String], dot: Double?)? {
+        var lines: [String] = [tooltipTime.string(from: h)]
+        let hit: [String] = Self.nearHit(hits, at: h).map(hitLines) ?? []
+        if others.isEmpty {
+            guard let p = line.last(where: { $0.t == h }) else { return nil }
+            lines.append(format(p.value))
+            lines += hit
+            lines += Self.periodNote(periods, hits: hits, at: h)
+            lines += heldNote(periods, at: h)
+            return (lines, p.value)
+        }
+        let accounts: [(name: String, line: [ChartPoint])] = [(name: name ?? "This account", line: line)] + others
+        for a in accounts {
+            if let v = value(at: h, in: a.line.map { (t: $0.t, value: $0.value) }) { lines.append("\(a.name): \(format(v))") }
+        }
+        lines += hit
+        if let period = Self.periodNote(frame, hits: hits, at: h).first { lines.append(period) }
+        lines += heldNote(frame, at: h)
+        return (lines, nil)
+    }
+
+    @ChartContentBuilder
+    private func hoverMarks(at h: Date, _ hover: (lines: [String], dot: Double?), leftHalf: Bool, tint: Color) -> some ChartContent {
+        RuleMark(x: .value("Time", h)).foregroundStyle(ChartInk.muted).lineStyle(StrokeStyle(lineWidth: 1))
+            .annotation(position: leftHalf ? .trailing : .leading, alignment: .top, spacing: 6,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                Tooltip(lines: hover.lines)
+            }
+        if let dot = hover.dot {
+            PointMark(x: .value("Time", h), y: .value("Used", dot)).foregroundStyle(tint).symbolSize(36)
         }
     }
 
