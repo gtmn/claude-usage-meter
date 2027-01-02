@@ -62,10 +62,10 @@ enum MarkRow: Identifiable {
     }
 }
 
-/// The popover: the three marks for now, and every mark so far to edit or delete.
+/// The popover: the three marks for now and every mark so far, or the form while one is added or edited.
 struct MarksEditor: View {
     @ObservedObject var model: UsageModel
-    /// The mark being edited, or a new one (not in the list yet).
+    /// The mark being edited, or a new one (not in the list yet); nil shows the overview.
     @ViewState private var draft: Mark?
     @ViewState private var listHeight: CGFloat = 0
 
@@ -75,42 +75,9 @@ struct MarksEditor: View {
     }
 
     var body: some View {
-        let running = model.runningMark()
-        let marks = model.marks.all
         VStack(alignment: .leading, spacing: 8) {
-            Text("Holding back from the weekly limit").font(.system(size: 12, weight: .semibold))
-            HStack(spacing: 6) {
-                ForEach(HoldKind.allCases, id: \.self) { kind in
-                    Button(kind.name) { model.markNow(kind) }
-                        .disabled(kind == .backToNormal ? running == nil : running?.kind == kind)
-                        .help(Self.help(kind))
-                }
-            }
-            if let problem = model.marksProblem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let d = draft, !marks.contains(where: { $0.id == d.id }) {
-                form
-            } else {
-                Button("Add an earlier one…") { draft = Mark(kind: .easingOff, at: Date()) }.buttonStyle(.link)
-            }
-            if !marks.isEmpty {
-                Divider()
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(model.markRows()) { r in
-                            switch r {
-                            case .mark(let m): if draft?.id == m.id { form } else { row(m) }
-                            case .reset(let at, let account): resetRow(at, account: account)
-                            }
-                        }
-                    }
-                    .background(GeometryReader { g in Color.clear.preference(key: MarksHeightKey.self, value: g.size.height) })
-                }
-                .frame(height: min(listHeight, 260))
-                .onPreferenceChange(MarksHeightKey.self) { listHeight = $0 }
-            }
+            // The form takes the popover over: beside it, the buttons that set a mark now look like its kinds.
+            if let d = draft { form(d) } else { overview }
         }
         .font(.system(size: 11))
         .controlSize(.small)
@@ -119,6 +86,46 @@ struct MarksEditor: View {
         .background(FocusReset())
         .padding(12)
         .frame(width: 320)
+    }
+
+    private func title(_ text: String) -> some View { Text(text).font(.system(size: 12, weight: .semibold)) }
+
+    @ViewBuilder private var problem: some View {
+        if let problem = model.marksProblem {
+            Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The three marks for now, and the list.
+    @ViewBuilder private var overview: some View {
+        let running = model.runningMark()
+        title("Holding back from the weekly limit")
+        HStack(spacing: 6) {
+            ForEach(HoldKind.allCases, id: \.self) { kind in
+                Button(kind.name) { model.markNow(kind) }
+                    .disabled(kind == .backToNormal ? running == nil : running?.kind == kind)
+                    .help(Self.help(kind))
+            }
+        }
+        problem
+        Button("Add an earlier one…") { draft = Mark(kind: .easingOff, at: Date()) }.buttonStyle(.link)
+        if !model.marks.all.isEmpty {
+            Divider()
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.markRows()) { r in
+                        switch r {
+                        case .mark(let m): row(m)
+                        case .reset(let at, let account): resetRow(at, account: account)
+                        }
+                    }
+                }
+                .background(GeometryReader { g in Color.clear.preference(key: MarksHeightKey.self, value: g.size.height) })
+            }
+            .frame(height: min(listHeight, 260))
+            .onPreferenceChange(MarksHeightKey.self) { listHeight = $0 }
+        }
     }
 
     private static func help(_ kind: HoldKind) -> String {
@@ -158,29 +165,25 @@ struct MarksEditor: View {
         }
     }
 
-    /// The mark being edited: what, when, a note.
-    @ViewBuilder private var form: some View {
-        if let d = draft {
-            let saved = model.marks.all.contains { $0.id == d.id }
-            VStack(alignment: .leading, spacing: 6) {
-                ModeSwitch(mode: Binding(get: { d.kind.rawValue }, set: { draft?.kind = HoldKind(rawValue: $0) ?? d.kind }),
-                           options: HoldKind.allCases.map { ($0.rawValue, $0.name) })
-                DatePicker("Time", selection: Binding(get: { d.at }, set: { draft?.at = $0 }), in: ...Date())
-                    .datePickerStyle(.stepperField)
-                    .environment(\.locale, Locale(identifier: "en_GB"))
-                TextField("Note", text: Binding(get: { d.note ?? "" }, set: { draft?.note = $0 }), prompt: Text("Note (optional)"))
-                    .textFieldStyle(.roundedBorder)
-                HStack(spacing: 6) {
-                    if saved {
-                        Button("Delete", role: .destructive) { if model.removeMark(d.id) { draft = nil } }
-                    }
-                    Spacer()
-                    Button("Cancel") { draft = nil }.keyboardShortcut(.cancelAction)
-                    Button("Save") { if model.putMark(d) { draft = nil } }.keyboardShortcut(.defaultAction)
-                }
+    /// The mark being added or edited: what, when, a note.
+    @ViewBuilder private func form(_ d: Mark) -> some View {
+        let saved = model.marks.all.contains { $0.id == d.id }
+        title(saved ? "Edit mark" : "Add an earlier mark")
+        ModeSwitch(mode: Binding(get: { d.kind.rawValue }, set: { draft?.kind = HoldKind(rawValue: $0) ?? d.kind }),
+                   options: HoldKind.allCases.map { ($0.rawValue, $0.name) })
+        DatePicker("Time", selection: Binding(get: { d.at }, set: { draft?.at = $0 }), in: ...Date())
+            .datePickerStyle(.stepperField)
+            .environment(\.locale, Locale(identifier: "en_GB"))
+        TextField("Note", text: Binding(get: { d.note ?? "" }, set: { draft?.note = $0 }), prompt: Text("Note (optional)"))
+            .textFieldStyle(.roundedBorder)
+        problem
+        HStack(spacing: 6) {
+            if saved {
+                Button("Delete", role: .destructive) { if model.removeMark(d.id) { draft = nil } }
             }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+            Spacer()
+            Button("Cancel") { draft = nil }.keyboardShortcut(.cancelAction)
+            Button("Save") { if model.putMark(d) { draft = nil } }.keyboardShortcut(.defaultAction)
         }
     }
 

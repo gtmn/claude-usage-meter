@@ -129,7 +129,7 @@ the settings, how the app gets its data, installing, and the command-line reader
     without the other. **Back to normal** ends it; otherwise the next weekly reset does (after 7 days at
     the latest, when no reset was recorded). While a mark runs, a line under the week's bar says so.
     - *Add an earlier one…* sets a mark for a time that has passed, with a note if you like; **Edit**
-      changes or deletes one. The list also shows the weekly reset that ended each week with a mark in it,
+      changes or deletes one. Either form fills the popover until you save or cancel. The list also shows the weekly reset that ended each week with a mark in it,
       with day and time.
     - The graph shades the time in grey, light from Easing off and stronger from Only sparingly. Hover
       over it for the mark and its note; in the long view the hover sums the week up: "eased off Mon at

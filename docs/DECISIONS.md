@@ -461,6 +461,9 @@ options that were ruled out, so they aren't tried again.
     as the week's blue line allows at 3:1 (measured in renders: 3.2:1 dark, 3.3:1 light).
   - *A flag at the week's row*, not the ⋯ menu, which holds what's set once. The popover opens without
     keyboard focus: with it on the first button, a stray Space would set a mark.
+  - *Adding and editing take the popover over* (2027-01-01). Beside the list, the form's three kinds sat under the
+    three buttons that set a mark right now, easy to mix up, and editing happened inside a scrolling list. Not a
+    popover of its own: that would be the third layer, where a click outside can lose what was typed.
 - **History stays 10-minute for 60 days, then hourly** (2026-11-19). Finer isn't available: the app fetches
   every 5 minutes, and more often runs into the rate limit. Keeping 10-minute points beyond 60 days would
   be about 6 MB a year instead of about 2, rewritten on every fetch, for nothing visible: the long view

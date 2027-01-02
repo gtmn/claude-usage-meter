@@ -92,16 +92,16 @@ enum PreviewRenderer {
         // `seen` (live): as if the app had watched the budget reset at the start of this month.
         let seen = live && CommandLine.arguments.contains("seen")
             ? Spend.utc.date(from: Spend.utc.dateComponents([.year, .month], from: Date())) : nil
-        // `marks`: a week held back from, with its marks. `markslist`: their popover's content alone, `markedit`: editing one.
+        // `marks`: a week held back from, with its marks. `markslist`: their popover's content alone, `markedit`: editing one, `markadd`: adding one.
         let a = CommandLine.arguments
-        let heldBack = a.contains("marks") || a.contains("markslist") || a.contains("markedit")
+        let heldBack = ["marks", "markslist", "markedit", "markadd"].contains(where: a.contains)
         let model = heldBack ? .sampleHeldBack() : UsageModel(preview: snap,
                                problem: signedOut ? UsageModel.signedOutMessage : saved ? "Too many requests, will retry"
                                    : offline ? "Offline" : nil,
                                saved: saved, signedOut: signedOut,
                                history: previewHistory, logWeights: logs, accounts: accounts, seenReset: seen)
         writeLabelPreview(model: model, output: output)
-        if ["panel", "settings", "scene", "markslist", "markedit"].contains(where: CommandLine.arguments.contains) {
+        if ["panel", "settings", "scene", "markslist", "markedit", "markadd"].contains(where: CommandLine.arguments.contains) {
             writePanel(model: model, light: light, output: output)
         }
         let view = UsageRows(model: model)
@@ -187,8 +187,10 @@ enum PreviewRenderer {
         let appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         NSApplication.shared.appearance = appearance
         // `settings`: only the menu bar settings, as in the popup.
-        let content = a.contains("markslist") || a.contains("markedit")
-            ? AnyView(MarksEditor(model: model, editing: a.contains("markedit") ? model.marks.all.last { $0.note != nil } : nil))
+        let mark = a.contains("markedit") ? model.marks.all.last { $0.note != nil }
+            : a.contains("markadd") ? Mark(kind: .easingOff, at: Date()) : nil
+        let content = mark != nil || a.contains("markslist")
+            ? AnyView(MarksEditor(model: model, editing: mark))
             : a.contains("settings")
             ? AnyView(MenuBarSettings(model: model).padding(UsagePanel.padding)
                 .frame(width: UsagePanel.width, alignment: .leading))
