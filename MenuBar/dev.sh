@@ -2,7 +2,7 @@
 # Runs a dev build in place of the installed copy, then puts the installed one back.
 # Usage: ./dev.sh [--rebuild]   (quit the app from its popup, or press Ctrl-C, to end)
 #
-# Stops the Homebrew service (if it's running) and quits any other copy, so only one copy
+# Stops the Homebrew service (if it's running) and quits any other copy (another dev build too), so only one copy
 # records history and checks the login. Builds build/UsageMeter.app, stamped with
 # `git describe` (e.g. 0.1.7-2-gabc1234-dirty), and runs it in this terminal, so its log
 # lines show here. When it ends, the service is started again if it was running before.
@@ -16,9 +16,22 @@ SERVICE=gtmn/tap/claude-usage-meter
 LABEL=sh.brew.claude-usage-meter
 
 was_running=false
-if command -v brew >/dev/null && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
-    was_running=true
-fi
+
+# Another dev build, from any checkout: quits it and waits for its dev.sh to end. That one starts the
+# Homebrew service again as it ends, so whether the service runs is only known afterwards.
+end_other_dev_builds() {
+    local pid parent
+    for pid in $(pgrep -x UsageMeter || true); do
+        case "$(ps -o command= -p "$pid" || true)" in */MenuBar/build/UsageMeter.app/*) ;; *) continue ;; esac
+        parent="$(ps -o ppid= -p "$pid" | tr -d ' ' || true)"
+        case "$(ps -o command= -p "${parent:-0}" 2>/dev/null || true)" in *dev.sh*) ;; *) continue ;; esac
+        echo "Ending the other dev build…"
+        kill "$pid" 2>/dev/null || true
+        for _ in $(seq 60); do kill -0 "$parent" 2>/dev/null || continue 2; sleep 0.5; done
+        echo "The other dev.sh (process $parent) hasn't ended after 30 s. End it, then try again." >&2
+        exit 1
+    done
+}
 
 restore() {
     if $was_running; then
@@ -40,6 +53,10 @@ else
     echo "$stamp" > "$STAMP_FILE"
 fi
 
+end_other_dev_builds
+if command -v brew >/dev/null && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+    was_running=true
+fi
 if $was_running; then
     echo "Stopping the Homebrew copy…"
     brew services stop "$SERVICE" >/dev/null

@@ -18,6 +18,7 @@ To try changes while the Homebrew copy is installed, run `./dev.sh`. It stops th
 Homebrew service and quits any other copy, builds the checkout (stamped with `git describe`),
 and runs it in the terminal. Quit it from its popup or press Ctrl-C, and the Homebrew copy
 is started again. Both use the same history and settings, so your real data carries on.
+If another dev build is running, from any checkout, it ends that one first.
 Dev builds are unoptimised (about 10 s instead of 30) and skipped when nothing that goes into
 the build changed since the last one; `./dev.sh --rebuild` builds anyway.
 
